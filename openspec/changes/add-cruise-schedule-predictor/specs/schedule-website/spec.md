@@ -1,0 +1,87 @@
+# Spec Delta
+
+## Purpose
+
+Shows the predicted schedule to people aboard on a simple web page served on the ship LAN, with no need for internet access.
+
+## ADDED Requirements
+
+### Requirement: Schedule data file
+The system SHALL write each schedule as a JSON file. The file SHALL contain the time it was made, the configured display count, the ship state, the current station and activity, the status and age of each data source, and each upcoming event with its station, activity, start and end point estimates, optional P10/P90 times, and the label for how the time was estimated.
+
+#### Scenario: File written
+- **WHEN** a schedule is produced
+- **THEN** the JSON file is replaced in a single step, so a reader never sees a partly written file
+
+### Requirement: Large-print display view
+The site SHALL have a display view listing the next N upcoming events, where N is set in configuration (default 3) and can be overridden in the page address. Each event SHALL show station, activity, predicted local start time, time until start, and the range when one is provided. Text SHALL be readable from about 6 ft (2 m) on a wall screen.
+
+#### Scenario: Default count
+- **WHEN** the display view is opened with no count in the address
+- **THEN** it shows the next 3 upcoming events, or the configured count if one is set
+
+#### Scenario: Count in address
+- **WHEN** the display view is opened at `#display?n=5`
+- **THEN** it shows the next 5 upcoming events
+
+#### Scenario: Readable on a wall screen
+- **WHEN** the display view shows 5 events on a 1920×1080 screen
+- **THEN** all 5 fit without scrolling, each event line is at least 5% of the screen height, and text has a contrast ratio of at least 7:1
+
+#### Scenario: Interval in display view
+- **WHEN** an event has P10 and P90 times
+- **THEN** the display view shows the start time with its range, for example "14:20 (13:50–15:05)", and the time until start, for example "in 1 h 20 min"
+
+#### Scenario: Fewer events left
+- **WHEN** fewer than N events remain
+- **THEN** the display view shows only the remaining events and no empty placeholders
+
+### Requirement: Full schedule view
+The site SHALL have a compact schedule view listing every predicted event in time order: station, activity, predicted start and end in UTC and in the set local time zone, and the P10–P90 range or the estimate label. Rows marked done or skipped in the events list SHALL be shown greyed out.
+
+#### Scenario: Interval present
+- **WHEN** an event has P10 and P90 times
+- **THEN** the schedule view shows the point estimate with the range, for example "14:20 UTC (13:50–15:05)"
+
+#### Scenario: Plan-based time
+- **WHEN** an event has no interval
+- **THEN** the schedule view shows the point estimate with its label, such as "plan-based" or "stale data"
+
+#### Scenario: Completed events
+- **WHEN** the events list has rows marked done
+- **THEN** the schedule view shows them greyed out above the upcoming events
+
+### Requirement: View addresses
+Each view SHALL have its own page address (`#display` and `#schedule`), and each view SHALL link to the other. A wall screen left on the display view SHALL stay on it across refreshes.
+
+#### Scenario: Wall screen
+- **WHEN** a browser is opened at the `#display` address and left running
+- **THEN** it keeps showing the display view as the data refreshes
+
+### Requirement: Current status and data freshness
+Both views SHALL show the ship's current station and activity and the age of the schedule; the schedule view SHALL also show position, speed, and the age of each data source. Any stale or unavailable source SHALL be highlighted, in large print on the display view.
+
+#### Scenario: Stale feed shown
+- **WHEN** the event log is marked stale
+- **THEN** both views show a visible warning with the event log's age, readable from a distance on the display view
+
+### Requirement: Auto-refresh
+Both views SHALL reload the schedule data at a set interval without a full page reload, and SHALL warn when the data file itself is older than a set age.
+
+#### Scenario: Predictor stopped
+- **WHEN** the schedule file has not been updated for longer than the set age
+- **THEN** the page shows a warning that predictions are not being updated
+
+### Requirement: Offline operation
+The page and everything it needs SHALL be served from the local server, with no requests to external hosts. The page SHALL work in current desktop and mobile browsers.
+
+#### Scenario: No internet
+- **WHEN** the ship has no internet connection
+- **THEN** the page loads and displays fully from the local server
+
+### Requirement: Read-only server
+The local web server SHALL serve the page and schedule data only. It SHALL accept no input over the network.
+
+#### Scenario: Write attempt
+- **WHEN** a client sends a POST request to the server
+- **THEN** the server refuses it and nothing is changed

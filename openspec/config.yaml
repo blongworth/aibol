@@ -1,0 +1,47 @@
+schema: spec-driven
+
+context: |
+  Purpose: predict the timing of upcoming events (station arrivals, CTD casts, net tows,
+  incubations) on an ongoing NES-LTER research cruise (R/V Endeavor, Armstrong, Sharp, Atlantis)
+  and show them on a simple website served on the ship LAN.
+  Runs aboard ship: internet may be slow or absent; nothing may depend on a CDN or cloud service
+  at prediction time. Shore APIs (NES-LTER API v3) are used only to build cached history.
+  Stack: Python (uv-managed; target Python >= 3.14), polars, httpx, pydantic, pytest, ruff.
+  Parquet for cached/intermediate data; CSV only as an optional export.
+  All times in UTC internally; display may add local time. Units explicit in names
+  (distance_nm, speed_kn, duration_min). Never silently convert units.
+  Instrument data is messy: surface anomalies and data-quality problems in the output
+  rather than silently fixing or dropping them.
+  Related code: ../sharp-tracker (NMEA parsing, ETA helpers, live position API),
+  ../lter-operation-conditions (polars NES-LTER API client).
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
