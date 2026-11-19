@@ -21,7 +21,7 @@ station_radius_nm = 1.0
 
 [display]
 timezone = "America/New_York"
-display_count = 3         # events on the large-print view (override per screen: #display?n=5)
+display_count = 3         # stations on the large-print view (override per screen: #display?n=5)
 
 [run]
 poll_s = 60

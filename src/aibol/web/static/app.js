@@ -82,9 +82,26 @@ function eventName(e) {
   return e.activity || "";
 }
 
-function upcoming() {
+// Shorter names for the large-print view, where space is tight.
+const SHORT_NAMES = { "Isaacs-Kidd Midwater Trawl": "IKMT" };
+
+// Upcoming events grouped into station visits: {station, arrive, activities, depart}.
+// A visit without an arrive event is the one the ship is on now.
+function upcomingVisits() {
   if (!data) return [];
-  return data.events.filter((e) => (e.state === "pending" || e.state === "in_progress") && e.kind !== "depart");
+  const visits = [];
+  let cur = null;
+  for (const e of data.events) {
+    if (e.state !== "pending" && e.state !== "in_progress") continue;
+    if (!cur || e.kind === "arrive" || e.station !== cur.station || cur.depart) {
+      cur = { station: e.station, arrive: null, activities: [], depart: null };
+      visits.push(cur);
+    }
+    if (e.kind === "arrive") cur.arrive = e;
+    else if (e.kind === "depart") cur.depart = e;
+    else cur.activities.push(e);
+  }
+  return visits;
 }
 
 // Warnings that apply to both views. Each is [text, severity].
@@ -128,29 +145,39 @@ function renderDisplay() {
   else status.textContent = data.cruise ? `Cruise ${data.cruise.toUpperCase()}` : "Cruise schedule";
 
   const n = displayCount();
-  const items = upcoming().slice(0, n);
+  const visits = upcomingVisits().slice(0, n);
   list.innerHTML = "";
-  if (!items.length) {
+  if (!visits.length) {
     list.innerHTML = `<li><span class="d-empty">No upcoming events in the events list.</span></li>`;
   }
-  for (const e of items) {
+  for (const v of visits) {
     const li = document.createElement("li");
-    const start = d(e.start), end = d(e.end);
-    let time, sub;
-    if (e.state === "in_progress") {
+    let time, sub, label;
+    if (v.arrive) {
+      const t = d(v.arrive.start);
+      time = local(t);
+      sub = `arrive ${until(t, now)}`;
+      if (v.arrive.start_p10) sub += ` · ${range(v.arrive.start_p10, v.arrive.start_p90)}`;
+      label = v.arrive.label;
+    } else {
       li.className = "now";
       time = "Now";
-      sub = `ends ~${local(end)}` + (e.end_p10 ? ` (${range(e.end_p10, e.end_p90)})` : "");
-    } else {
-      time = local(start);
-      sub = until(start, now);
-      if (e.start_p10) sub += ` · ${range(e.start_p10, e.start_p90)}`;
+      sub = v.depart ? `on station · leaves ~${local(d(v.depart.start))}` : "on station";
+      label = v.depart ? v.depart.label : null;
     }
-    const label = e.state === "in_progress" ? e.end_label : e.label;
+    const ref = v.arrive ? d(v.arrive.start) : now;
+    const acts = v.activities
+      .map((a) => {
+        const t = d(a.start);
+        // Day prefix only when the event falls on a different day than the arrival.
+        const when = a.state === "in_progress" ? "now" : sameDay(t, ref) ? hm(t, tz()) : local(t);
+        return `<span class="d-act${a.state === "in_progress" ? " now" : ""}">${esc(SHORT_NAMES[a.activity] || a.activity)} <span class="d-act-time">${esc(when)}</span></span>`;
+      })
+      .join(`<span class="d-sep"> · </span>`);
     li.innerHTML = `
       <div class="d-what">
-        <div class="d-station">${esc(e.station)}</div>
-        <div class="d-activity">${esc(eventName(e))}</div>
+        <div class="d-station">${esc(v.station)}</div>
+        <div class="d-activity">${acts}</div>
       </div>
       <div class="d-when">
         <div class="d-time">${esc(time)}</div>
@@ -160,7 +187,7 @@ function renderDisplay() {
     list.appendChild(li);
   }
   sizeDisplay(n);
-  foot.textContent = `Updated ${local(d(data.generated_at))} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n}`;
+  foot.textContent = `Updated ${local(d(data.generated_at))} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n} station${n === 1 ? "" : "s"}`;
 }
 
 // Font sizes follow the row height so N rows always fit the screen.
@@ -215,11 +242,13 @@ function renderSchedule() {
   document.getElementById("s-rows").innerHTML = data.events
     .map((e) => {
       const cls = [e.state === "in_progress" ? "now" : e.state];
-      if (e.station !== prevStation) cls.push("visit-start");
+      // The station is named once, on the first row of each visit (usually the arrival).
+      const newVisit = e.kind === "arrive" || e.station !== prevStation;
+      if (newVisit) cls.push("visit-start");
       prevStation = e.station;
       const est = e.state === "done" ? "done" : e.state === "skip" ? "skipped" : e.state === "in_progress" ? "in progress" : e.label || "history";
       return `<tr class="${cls.join(" ")}">
-        <td>${esc(e.station)}</td>
+        <td class="s-station">${newVisit ? esc(e.station) : ""}</td>
         <td>${esc(eventName(e))}</td>
         <td>${esc(local(d(e.start)))}</td>
         <td>${esc(range(e.start_p10, e.start_p90))}</td>

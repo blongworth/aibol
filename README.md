@@ -108,8 +108,9 @@ For a single cycle (for example to test the configuration), use
 
 Open the page from any machine on the ship network:
 
-- **Wall screen:** `http://<host>:8080/#display` shows the next 3 events in large
-  print, readable from about 6 ft. Add `?n=5` (`#display?n=5`) to show 5. Leave
+- **Wall screen:** `http://<host>:8080/#display` shows the next 3 stations in large
+  print, readable from about 6 ft: arrival time, and the events planned at each
+  station with their start times. Add `?n=5` (`#display?n=5`) to show 5. Leave
   a browser in full-screen mode on this address; it refreshes itself.
 - **Full schedule:** `http://<host>:8080/#schedule` lists every event with start
   and end times in local time and UTC, ranges, data freshness and any warnings.

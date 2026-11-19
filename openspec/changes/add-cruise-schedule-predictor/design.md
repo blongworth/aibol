@@ -96,7 +96,7 @@ The repository starts as an empty uv package (`src/aibol/__init__.py`). Each inp
 - `aibol serve` serves `web/static` and `out/` read-only. It uses stdlib `http.server` with GET/HEAD only, so it needs no extra dependency and binds to the LAN interface.
 - The page is plain HTML and JS with no framework or CDN. It polls `schedule.json` every 60 s and uses a set display time zone (default America/New_York).
 - One page, two views chosen by the URL hash: `#display` (large print, the default) and `#schedule` (full table). Both render from the same `schedule.json`, so they never disagree.
-- The display view sizes text with viewport units (`clamp()` on `vh`/`vw`) so the same page reads from about 6 ft on a wall screen and still fits a laptop. It uses a high-contrast dark theme and shows only station, activity, local start, time until start, and the range. The status line and stale warnings use the same large type.
+- The display view sizes text with viewport units (`clamp()` on `vh`/`vw`) so the same page reads from about 6 ft on a wall screen and still fits a laptop. It uses a high-contrast dark theme. Each row is one station visit: station, local arrival time, time until arrival, the range, and the events planned there with their start times. The status line and stale warnings use the same large type.
 - The display count comes from `display_count` in `aibol.toml` (default 3), is written into `schedule.json`, and `#display?n=` overrides it per screen. Time-until-start is recomputed every 30 s in the browser between data refreshes.
 
 ### Configuration

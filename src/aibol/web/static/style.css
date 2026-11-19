@@ -93,12 +93,17 @@ a:focus-visible { outline: 3px solid var(--now); outline-offset: 2px; }
 }
 .d-activity {
   font-size: var(--d-mid);
-  line-height: 1.1;
+  line-height: 1.15;
   color: var(--muted);
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;  /* long station programs wrap to two lines */
+  -webkit-box-orient: vertical;
 }
+.d-act { white-space: nowrap; color: var(--fg); }
+.d-act-time { color: var(--muted); }
+.d-act.now, .d-act.now .d-act-time { color: var(--now); }
+.d-sep { color: var(--muted); }
 .d-when { text-align: right; }
 .d-time { font-size: var(--d-big); font-weight: 800; line-height: 1; white-space: nowrap; }
 .d-sub { font-size: var(--d-mid); line-height: 1.15; color: var(--muted); white-space: nowrap; }
@@ -160,6 +165,7 @@ a:focus-visible { outline: 3px solid var(--now); outline-offset: 2px; }
 .s-tablewrap { overflow-x: auto; }
 .s-table { width: 100%; min-width: 900px; }
 .s-table tr.visit-start td { border-top: 2px solid var(--s-rule); }
+.s-table td.s-station { font-weight: 700; }
 .s-table tr.done td, .s-table tr.skip td { color: var(--s-done); }
 .s-table tr.skip td:nth-child(2) { text-decoration: line-through; }
 .s-table tr.now td { background: #e6f6fb; }

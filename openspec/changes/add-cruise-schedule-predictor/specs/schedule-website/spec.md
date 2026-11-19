@@ -7,34 +7,42 @@ Shows the predicted schedule to people aboard on a simple web page served on the
 ## ADDED Requirements
 
 ### Requirement: Schedule data file
-The system SHALL write each schedule as a JSON file. The file SHALL contain the time it was made, the configured display count, the ship state, the current station and activity, the status and age of each data source, and each upcoming event with its station, activity, start and end point estimates, optional P10/P90 times, and the label for how the time was estimated.
+The system SHALL write each schedule as a JSON file. The file SHALL contain the time it was made, the configured display count (station visits on the display view), the ship state, the current station and activity, the status and age of each data source, and each upcoming event with its station, activity, start and end point estimates, optional P10/P90 times, and the label for how the time was estimated.
 
 #### Scenario: File written
 - **WHEN** a schedule is produced
 - **THEN** the JSON file is replaced in a single step, so a reader never sees a partly written file
 
 ### Requirement: Large-print display view
-The site SHALL have a display view listing the next N upcoming events, where N is set in configuration (default 3) and can be overridden in the page address. Each event SHALL show station, activity, predicted local start time, time until start, and the range when one is provided. Text SHALL be readable from about 6 ft (2 m) on a wall screen.
+The site SHALL have a display view listing the next N upcoming station visits, where N is set in configuration (default 3) and can be overridden in the page address. Each visit SHALL show the station, its predicted local arrival time, time until arrival, the range when one is provided, and the events planned there (for example CTD, Bongo Net) with their predicted start times. Text SHALL be readable from about 6 ft (2 m) on a wall screen.
 
 #### Scenario: Default count
 - **WHEN** the display view is opened with no count in the address
-- **THEN** it shows the next 3 upcoming events, or the configured count if one is set
+- **THEN** it shows the next 3 upcoming station visits, or the configured count if one is set
 
 #### Scenario: Count in address
 - **WHEN** the display view is opened at `#display?n=5`
-- **THEN** it shows the next 5 upcoming events
+- **THEN** it shows the next 5 upcoming station visits
+
+#### Scenario: Events at each station
+- **WHEN** the next station visit is L4 with a CTD and a Bongo Net planned
+- **THEN** the L4 row shows its arrival time and lists "CTD" and "Bongo Net" with their predicted start times
 
 #### Scenario: Readable on a wall screen
-- **WHEN** the display view shows 5 events on a 1920×1080 screen
-- **THEN** all 5 fit without scrolling, each event line is at least 5% of the screen height, and text has a contrast ratio of at least 7:1
+- **WHEN** the display view shows 5 station visits on a 1920×1080 screen
+- **THEN** all 5 fit without scrolling, each row is at least 5% of the screen height, and text has a contrast ratio of at least 7:1
 
 #### Scenario: Interval in display view
-- **WHEN** an event has P10 and P90 times
-- **THEN** the display view shows the start time with its range, for example "14:20 (13:50–15:05)", and the time until start, for example "in 1 h 20 min"
+- **WHEN** a station arrival has P10 and P90 times
+- **THEN** the display view shows the arrival time with its range, for example "14:20 (13:50–15:05)", and the time until arrival, for example "in 1 h 20 min"
+
+#### Scenario: On station now
+- **WHEN** the ship is at the first upcoming station
+- **THEN** that row shows "Now" instead of an arrival time, marks any event in progress, and gives the expected departure time
 
 #### Scenario: Fewer events left
-- **WHEN** fewer than N events remain
-- **THEN** the display view shows only the remaining events and no empty placeholders
+- **WHEN** fewer than N station visits remain
+- **THEN** the display view shows only the remaining visits and no empty placeholders
 
 ### Requirement: Full schedule view
 The site SHALL have a compact schedule view listing every predicted event in time order: station, activity, predicted start and end in UTC and in the set local time zone, and the P10–P90 range or the estimate label. Rows marked done or skipped in the events list SHALL be shown greyed out.

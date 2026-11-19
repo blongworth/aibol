@@ -49,7 +49,7 @@
 ## 8. Website
 
 - [x] 8.1 Build the page shell (`index.html`/`app.js`/`style.css`, no external hosts): load `schedule.json`, 60 s polling, hash routing between `#display` and `#schedule` with links between them, schedule-age warning; verify with a fixture `schedule.json` that both addresses render and that browser dev tools show no external requests
-- [x] 8.2 Build the large-print display view (next N events, `display_count` from data with `#display?n=` override, local start, time until start, range, large stale warning); verify on a 1920×1080 screen at N=3 and N=5 that everything fits without scrolling and is readable from 6 ft, and that fewer remaining events leaves no placeholders
+- [x] 8.2 Build the large-print display view (next N station visits with the events at each, `display_count` from data with `#display?n=` override, local start, time until start, range, large stale warning); verify on a 1920×1080 screen at N=3 and N=5 that everything fits without scrolling and is readable from 6 ft, and that fewer remaining events leaves no placeholders
 - [x] 8.3 Build the full schedule view (all events, UTC + local start/end, P10–P90 or label, done/skipped rows greyed, status panel with per-source freshness); verify against the fixture for interval, plan-based, and completed-row cases
 - [x] 8.4 Implement `aibol serve` (GET/HEAD only, static + `out/`); verify a test that POST returns 405/501 and GET returns the page
 - [x] 8.5 Document deployment, including opening `#display` on a wall screen, (`build-history` before sailing, `run` + `serve` services) in README; verify the documented commands start the site locally
