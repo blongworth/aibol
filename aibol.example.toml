@@ -1,0 +1,30 @@
+# Copy to aibol.toml and edit. Every setting has a default; only change what you need.
+cruise = "ar110"          # this cruise's id (excluded from history if it is cached)
+vessel = "ar"
+
+[sources]
+ship_url = "http://192.168.20.215:8000"   # sharp-tracker; /api/positions is read
+# elog_url = "http://elog.ship.local/api/events"   # shipboard Elog over HTTP, or:
+elog_csv = "elog.csv"                              # a CSV export that is re-read when it changes
+
+[paths]
+plan = "plan/events.csv"  # the upcoming events list
+history = "data/history"  # cache written by `aibol build-history`
+out = "out"               # schedule.json and predictions.parquet
+
+[thresholds]
+ship_stale_min = 10       # ship position older than this is stale
+elog_stale_min = 30
+schedule_stale_min = 15   # the page warns when schedule.json is older than this
+min_samples = 5           # history needed before an uncertainty range is shown
+station_radius_nm = 1.0
+
+[display]
+timezone = "America/New_York"
+display_count = 3         # events on the large-print view (override per screen: #display?n=5)
+
+[run]
+poll_s = 60
+predict_every_s = 300
+host = "0.0.0.0"          # serve on the ship network
+port = 8080

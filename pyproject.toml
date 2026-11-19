@@ -1,0 +1,38 @@
+[project]
+name = "aibol"
+version = "0.1.0"
+description = "Predict the timing of upcoming events on an ongoing research cruise"
+readme = "README.md"
+authors = [
+    { name = "Brett Longworth", email = "blongworth@whoi.edu" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "httpx>=0.28.1",
+    "polars>=2.1.0",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.3",
+]
+
+[project.scripts]
+aibol = "aibol:main"
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["network: needs internet access to the NES-LTER API"]

@@ -1,0 +1,271 @@
+// Cruise schedule page: one schedule.json, two views chosen by the URL hash.
+//   #display        large print, next N events (N from schedule.json display_count)
+//   #display?n=5    same, with N set for this screen
+//   #schedule       full table of every event
+"use strict";
+
+const DATA_URL = "schedule.json";
+let data = null;
+let lastFetchError = null;
+
+// ---------- helpers ----------
+
+function parseHash() {
+  const raw = location.hash.replace(/^#/, "");
+  const [view, query] = raw.split("?");
+  const params = new URLSearchParams(query || "");
+  return { view: view === "schedule" ? "schedule" : "display", params };
+}
+
+function displayCount() {
+  const n = parseInt(parseHash().params.get("n"), 10);
+  if (Number.isFinite(n) && n >= 1 && n <= 20) return n;
+  return (data && data.display_count) || 3;
+}
+
+function tz() {
+  return (data && data.timezone) || undefined;
+}
+
+function d(s) {
+  return s ? new Date(s) : null;
+}
+
+function sameDay(a, b) {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: tz(), year: "numeric", month: "2-digit", day: "2-digit" });
+  return f.format(a) === f.format(b);
+}
+
+function hm(t, zone) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false }).format(t);
+}
+
+function local(t, withDay = true) {
+  if (!t) return "";
+  const time = hm(t, tz());
+  if (!withDay || sameDay(t, new Date())) return time;
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: tz(), weekday: "short" }).format(t);
+  return `${day} ${time}`;
+}
+
+function utc(t) {
+  if (!t) return "";
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "2-digit", month: "short" }).format(t);
+  return `${day} ${hm(t, "UTC")}Z`;
+}
+
+function until(t, now = new Date()) {
+  const min = Math.round((t - now) / 60000);
+  if (min <= 0) return "now";
+  if (min < 60) return `in ${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h >= 24) return `in ${Math.floor(h / 24)} d ${h % 24} h`;
+  return m ? `in ${h} h ${m} min` : `in ${h} h`;
+}
+
+function ago(seconds) {
+  if (seconds == null) return "never";
+  const m = Math.round(seconds / 60);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h} h ${m % 60} min ago` : `${Math.floor(h / 24)} d ago`;
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+function eventName(e) {
+  if (e.kind === "arrive") return "Arrive";
+  if (e.kind === "depart") return "Depart";
+  return e.activity || "";
+}
+
+function upcoming() {
+  if (!data) return [];
+  return data.events.filter((e) => (e.state === "pending" || e.state === "in_progress") && e.kind !== "depart");
+}
+
+// Warnings that apply to both views. Each is [text, severity].
+function warnings() {
+  const out = [];
+  if (lastFetchError) out.push(`Cannot load the schedule: ${lastFetchError}`);
+  if (!data) return out;
+  const age = (Date.now() - d(data.generated_at)) / 60000;
+  const limit = (data.page && data.page.schedule_stale_min) || 15;
+  if (age > limit) out.push(`Predictions are not being updated: last schedule ${Math.round(age)} min ago`);
+  const names = { ship: "Ship position", elog: "Event log" };
+  for (const k of data.stale_sources || []) {
+    const s = data.sources[k];
+    out.push(`${names[k] || k} ${s.status === "stale" ? "is stale" : "unavailable"}: last update ${ago(s.age_s)}`);
+  }
+  if (data.plan && data.plan.errors && data.plan.errors.length) {
+    out.push(`Events list has ${data.plan.errors.length} error(s); using the last valid version`);
+  }
+  return out;
+}
+
+// ---------- display view ----------
+
+function renderDisplay() {
+  const now = new Date();
+  document.getElementById("d-clock").textContent = `${local(now, false)} local · ${hm(now, "UTC")}Z`;
+  const status = document.getElementById("d-status");
+  const warnBox = document.getElementById("d-warn");
+  const list = document.getElementById("d-list");
+  const foot = document.getElementById("d-foot");
+  const w = warnings();
+  warnBox.hidden = w.length === 0;
+  warnBox.textContent = w.join(" · ");
+  if (!data) return;
+
+  const cur = data.current || {};
+  const ship = data.ship || {};
+  if (cur.station && cur.activity) status.textContent = `At ${cur.station} · ${cur.activity} since ${local(d(cur.activity_since))}`;
+  else if (cur.station) status.textContent = `On station ${cur.station}`;
+  else if (ship.sog_smoothed_kn != null) status.textContent = `In transit · ${ship.sog_smoothed_kn.toFixed(1)} kn`;
+  else status.textContent = data.cruise ? `Cruise ${data.cruise.toUpperCase()}` : "Cruise schedule";
+
+  const n = displayCount();
+  const items = upcoming().slice(0, n);
+  list.innerHTML = "";
+  if (!items.length) {
+    list.innerHTML = `<li><span class="d-empty">No upcoming events in the events list.</span></li>`;
+  }
+  for (const e of items) {
+    const li = document.createElement("li");
+    const start = d(e.start), end = d(e.end);
+    let time, sub;
+    if (e.state === "in_progress") {
+      li.className = "now";
+      time = "Now";
+      sub = `ends ~${local(end)}` + (e.end_p10 ? ` (${range(e.end_p10, e.end_p90)})` : "");
+    } else {
+      time = local(start);
+      sub = until(start, now);
+      if (e.start_p10) sub += ` · ${range(e.start_p10, e.start_p90)}`;
+    }
+    const label = e.state === "in_progress" ? e.end_label : e.label;
+    li.innerHTML = `
+      <div class="d-what">
+        <div class="d-station">${esc(e.station)}</div>
+        <div class="d-activity">${esc(eventName(e))}</div>
+      </div>
+      <div class="d-when">
+        <div class="d-time">${esc(time)}</div>
+        <div class="d-sub">${esc(sub)}</div>
+        ${label && label !== "started" ? `<div class="d-label">${esc(label)}</div>` : ""}
+      </div>`;
+    list.appendChild(li);
+  }
+  sizeDisplay(n);
+  foot.textContent = `Updated ${local(d(data.generated_at))} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n}`;
+}
+
+// Font sizes follow the row height so N rows always fit the screen.
+function sizeDisplay(n) {
+  const list = document.getElementById("d-list");
+  const avail = list.getBoundingClientRect().height || window.innerHeight * 0.75;
+  const row = Math.min(avail / n, window.innerHeight * 0.25);
+  list.style.gridTemplateRows = `repeat(${n}, ${row}px)`;
+  const narrow = window.matchMedia("(max-width: 700px)").matches;
+  // Stacked rows on narrow screens hold two lines of time text, and width limits size.
+  const big = narrow ? Math.min(row * 0.24, window.innerWidth * 0.1) : row * 0.42;
+  const root = document.documentElement.style;
+  root.setProperty("--d-big", `${Math.round(big)}px`);
+  root.setProperty("--d-mid", `${Math.round(big * 0.52)}px`);
+  root.setProperty("--d-small", `${Math.round(big * 0.36)}px`);
+}
+
+// ---------- schedule view ----------
+
+function range(a, b) {
+  return a && b ? `${local(d(a))}–${local(d(b))}` : "";
+}
+
+function renderSchedule() {
+  const w = warnings();
+  const warnBox = document.getElementById("s-warn");
+  warnBox.hidden = w.length === 0;
+  warnBox.textContent = w.join(" · ");
+  if (!data) return;
+  document.getElementById("s-title").textContent = `Cruise schedule${data.cruise ? " · " + data.cruise.toUpperCase() : ""}`;
+
+  const ship = data.ship || {}, cur = data.current || {};
+  const pos = ship.lat != null ? `${ship.lat.toFixed(4)}, ${ship.lon.toFixed(4)}` : "unknown";
+  const fields = [
+    ["Station", cur.station || (cur.last_station ? `in transit (last ${cur.last_station})` : "unknown")],
+    ["Activity", cur.activity ? `${cur.activity} since ${local(d(cur.activity_since))}` : "none"],
+    ["Position", pos],
+    ["Speed", ship.sog_smoothed_kn != null ? `${ship.sog_smoothed_kn.toFixed(1)} kn (30 min mean)` : "unknown"],
+    ["Schedule made", `${local(d(data.generated_at))} (${utc(d(data.generated_at))})`],
+  ];
+  document.getElementById("s-ship").innerHTML = fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+
+  const names = { ship: "Ship position", elog: "Event log", plan: "Events list", history: "Past cruises" };
+  document.getElementById("s-sources").innerHTML = Object.entries(data.sources)
+    .map(([k, s]) => {
+      const age = s.age_s != null ? ago(s.age_s) : s.last ? local(d(s.last)) : "";
+      return `<tr><td>${esc(names[k] || k)}</td><td><span class="pill st-${esc(s.status)}">${esc(s.status)}</span></td><td>${esc(age)}</td><td>${esc(s.detail || "")}</td></tr>`;
+    })
+    .join("");
+
+  let prevStation = null;
+  document.getElementById("s-rows").innerHTML = data.events
+    .map((e) => {
+      const cls = [e.state === "in_progress" ? "now" : e.state];
+      if (e.station !== prevStation) cls.push("visit-start");
+      prevStation = e.station;
+      const est = e.state === "done" ? "done" : e.state === "skip" ? "skipped" : e.state === "in_progress" ? "in progress" : e.label || "history";
+      return `<tr class="${cls.join(" ")}">
+        <td>${esc(e.station)}</td>
+        <td>${esc(eventName(e))}</td>
+        <td>${esc(local(d(e.start)))}</td>
+        <td>${esc(range(e.start_p10, e.start_p90))}</td>
+        <td>${e.kind === "activity" ? esc(local(d(e.end))) : ""}</td>
+        <td>${esc(utc(d(e.start)))}</td>
+        <td>${e.kind === "activity" ? esc(utc(d(e.end))) : ""}</td>
+        <td>${esc(est)}</td>
+        <td>${esc(e.notes || "")}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const msgs = [];
+  const plan = data.plan || {};
+  if (plan.errors && plan.errors.length) msgs.push(["Events list errors (last valid version in use)", plan.errors]);
+  if (plan.warnings && plan.warnings.length) msgs.push(["Events list warnings", plan.warnings]);
+  if (data.notes && data.notes.length) msgs.push(["Data notes", data.notes]);
+  document.getElementById("s-messages").innerHTML = msgs
+    .map(([h, items]) => `<h2>${esc(h)}</h2><ul>${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`)
+    .join("");
+}
+
+// ---------- routing and refresh ----------
+
+function render() {
+  const { view } = parseHash();
+  document.getElementById("display").hidden = view !== "display";
+  document.getElementById("schedule").hidden = view !== "schedule";
+  if (view === "display") renderDisplay();
+  else renderSchedule();
+}
+
+async function load() {
+  try {
+    const r = await fetch(DATA_URL, { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    data = await r.json();
+    lastFetchError = null;
+  } catch (err) {
+    lastFetchError = err.message || String(err);
+  }
+  render();
+}
+
+window.addEventListener("hashchange", render);
+window.addEventListener("resize", () => parseHash().view === "display" && renderDisplay());
+load();
+setInterval(load, 60000); // new data
+setInterval(render, 30000); // time-until-start and clock between data refreshes

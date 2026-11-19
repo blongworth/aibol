@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cruise schedule</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="display" class="view display" hidden>
+  <header class="d-head">
+    <div id="d-status" class="d-status">Loading schedule…</div>
+    <div class="d-right">
+      <div id="d-clock" class="d-clock"></div>
+      <a class="d-link" href="#schedule">Full schedule</a>
+    </div>
+  </header>
+  <div id="d-warn" class="d-warn" hidden></div>
+  <ol id="d-list" class="d-list"></ol>
+  <footer id="d-foot" class="d-foot"></footer>
+</main>
+
+<main id="schedule" class="view sched" hidden>
+  <header class="s-head">
+    <h1 id="s-title">Cruise schedule</h1>
+    <nav><a href="#display">Large-print display</a></nav>
+  </header>
+  <div id="s-warn" class="s-warn" hidden></div>
+  <section class="s-status" aria-label="Ship and data status">
+    <dl id="s-ship" class="s-ship"></dl>
+    <table class="s-sources">
+      <thead><tr><th>Data source</th><th>Status</th><th>Age</th><th>Detail</th></tr></thead>
+      <tbody id="s-sources"></tbody>
+    </table>
+  </section>
+  <div class="s-tablewrap">
+    <table class="s-table">
+      <thead>
+        <tr>
+          <th>Station</th><th>Event</th><th>Start (local)</th><th>Range (P10–P90)</th>
+          <th>End (local)</th><th>Start UTC</th><th>End UTC</th><th>Estimate</th><th>Notes</th>
+        </tr>
+      </thead>
+      <tbody id="s-rows"></tbody>
+    </table>
+  </div>
+  <section id="s-messages" class="s-messages"></section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

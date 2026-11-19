@@ -1,0 +1,160 @@
+"""Assemble the schedule (gating, labels, data freshness) and write schedule.json."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from aibol.plan.models import Plan
+from aibol.predict.simulate import PredEvent, summarize
+
+LABELS = {"history": None, "plan-based": "plan-based", "no-estimate": "no estimate"}
+SCHEMA_VERSION = 1
+
+
+def iso(t: datetime | None) -> str | None:
+    return t.isoformat(timespec="seconds").replace("+00:00", "Z") if t else None
+
+
+@dataclass
+class SourceInfo:
+    status: str  # fresh | stale | unavailable
+    age_s: float | None = None
+    last: datetime | None = None
+    detail: str | None = None
+
+    def as_dict(self) -> dict:
+        return {
+            "status": self.status,
+            "age_s": None if self.age_s is None else round(self.age_s),
+            "last": iso(self.last),
+            "detail": self.detail,
+        }
+
+
+@dataclass
+class ScheduleInputs:
+    now: datetime
+    cruise: str
+    display_count: int
+    timezone: str
+    plan: Plan | None
+    plan_errors: list[str]
+    events: list[PredEvent]
+    sources: dict[str, SourceInfo]
+    ship: dict = field(default_factory=dict)
+    current: dict = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+    model: dict = field(default_factory=dict)
+    page: dict = field(default_factory=dict)  # settings for the web page
+
+
+def _gate(basis: str, stale: bool) -> tuple[bool, str | None]:
+    """(show interval?, label)."""
+    if stale:
+        return False, "stale data"
+    return basis == "history", LABELS[basis]
+
+
+def build_schedule(inp: ScheduleInputs) -> dict:
+    stale_sources = [
+        k for k in ("ship", "elog") if inp.sources.get(k, SourceInfo("fresh")).status != "fresh"
+    ]
+    stale = bool(stale_sources)
+    out_events = []
+    if inp.plan is not None:
+        for r in inp.plan.rows:
+            if r.state in ("done", "skip"):
+                out_events.append(
+                    {
+                        "id": r.id,
+                        "kind": "activity",
+                        "station": r.station,
+                        "activity": r.activity,
+                        "row": r.row,
+                        "state": r.state,
+                        "start": iso(r.actual_start),
+                        "end": iso(r.actual_end),
+                        "start_p10": None,
+                        "start_p90": None,
+                        "end_p10": None,
+                        "end_p90": None,
+                        "label": None,
+                        "notes": r.notes,
+                    }
+                )
+    for ev in inp.events:
+        s50, s10, s90 = summarize(ev.starts, inp.now)
+        e50, e10, e90 = summarize(ev.ends, inp.now)
+        show_s, label_s = _gate(ev.start_basis, stale)
+        show_e, label_e = _gate(ev.end_basis, stale)
+        state = ev.row.state if ev.row else "pending"
+        if state == "in_progress" and ev.row.actual_start:
+            s50, show_s = ev.row.actual_start, False  # already started: actual time
+            label_s = "started"
+        out_events.append(
+            {
+                "id": ev.id,
+                "kind": ev.kind,
+                "station": ev.station,
+                "activity": ev.activity,
+                "row": ev.row.row if ev.row else None,
+                "state": state,
+                "start": iso(s50),
+                "end": iso(e50),
+                "start_p10": iso(s10) if show_s else None,
+                "start_p90": iso(s90) if show_s else None,
+                "end_p10": iso(e10) if show_e else None,
+                "end_p90": iso(e90) if show_e else None,
+                "label": label_s,
+                "end_label": label_e,
+                "basis": ev.end_basis,
+                "notes": "; ".join([*ev.notes, (ev.row.notes if ev.row else "")]).strip("; "),
+            }
+        )
+    return {
+        "schema": SCHEMA_VERSION,
+        "generated_at": iso(inp.now),
+        "cruise": inp.cruise,
+        "display_count": inp.display_count,
+        "timezone": inp.timezone,
+        "page": inp.page,
+        "ship": inp.ship,
+        "current": inp.current,
+        "sources": {k: v.as_dict() for k, v in inp.sources.items()},
+        "stale_sources": stale_sources,
+        "plan": {
+            "path": str(inp.plan.path) if inp.plan and inp.plan.path else None,
+            "modified": (
+                iso(datetime.fromtimestamp(inp.plan.mtime).astimezone())
+                if inp.plan and inp.plan.mtime
+                else None
+            ),
+            "errors": inp.plan_errors,
+            "warnings": inp.plan.warnings if inp.plan else [],
+        },
+        "notes": inp.notes,
+        "model": inp.model,
+        "events": out_events,
+    }
+
+
+def write_schedule(path: Path, data: dict) -> None:
+    """Replace the file in one step so a reader never sees a partial file."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".schedule-", suffix=".json")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise

@@ -1,0 +1,212 @@
+"""Command-line entry point: `aibol <command>`."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import UTC, datetime
+from pathlib import Path
+
+from aibol.config import Config, load_config
+
+
+def cmd_build_history(cfg: Config, args: argparse.Namespace) -> int:
+    from aibol.sources.nes_api import HistoryCache, NesApi, history_cruises
+
+    api = NesApi(cfg.sources.nes_api_url)
+    cruises = history_cruises(
+        api, cfg.model.history_cruise_types, args.cruise or cfg.model.history_cruises
+    )
+    print(f"Building history cache in {cfg.paths.history} from {len(cruises)} cruises")
+    meta = HistoryCache(cfg.paths.history).build(api, cruises)
+    print(f"Rows: {meta['rows']}")
+    for problem in meta["problems"]:
+        print(f"  problem: {problem}")
+    return 1 if meta["problems"] and not any(meta["rows"].values()) else 0
+
+
+def _stations_and_names(cfg: Config):
+    from aibol.events.normalize import Normalizer
+    from aibol.sources.stations import StationTable
+
+    return StationTable.load(cfg.paths.history), Normalizer.from_yaml(cfg.paths.instruments)
+
+
+def cmd_check_plan(cfg: Config, args: argparse.Namespace) -> int:
+    from aibol.events.visits import process_cruise
+    from aibol.plan.load import apply_status, load_plan
+    from aibol.plan.models import PlanError
+    from aibol.sources.elog import make_event_source
+
+    stations, names = _stations_and_names(cfg)
+    path = args.plan or cfg.paths.plan
+    try:
+        plan = load_plan(path, stations, names, cfg.thresholds.coord_conflict_nm)
+    except PlanError as e:
+        print(f"{path}: {len(e.errors)} problem(s)")
+        for err in e.errors:
+            print(f"  {err}")
+        return 1
+    note = "statuses from the status column only (no event log configured)"
+    if cfg.sources.elog_url or cfg.sources.elog_csv:
+        src = make_event_source(
+            cfg.sources.elog_url, cfg.sources.elog_csv, cfg.cruise, cfg.sources.timeout_s
+        )
+        src.poll()
+        if src.error:
+            note = f"event log not read: {src.error}"
+        else:
+            log = process_cruise(
+                src.events, names, stations, None, cfg.thresholds.station_radius_nm
+            )
+            apply_status(plan, log)
+            note = f"statuses matched against {len(src.events)} logged events"
+    print(f"{path}: {len(plan.rows)} rows in {len(plan.visits)} station visits; {note}")
+    print(f"{'row':>4}  {'station':<10} {'event':<28} {'duration':>9}  state")
+    for r in plan.rows:
+        event = r.activity if r.mapped else f"{r.event} (unmapped)"
+        dur = f"{r.duration_min:g} min" if r.duration_min else ""
+        print(f"{r.row:>4}  {r.station:<10} {event:<28} {dur:>9}  {r.state}")
+    for w in plan.warnings:
+        print(f"  warning: {w}")
+    return 0
+
+
+def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
+    from aibol.predict.runner import Runner
+
+    runner = Runner(cfg)
+    if args.once:
+        runner.step()
+        sched = runner.schedule
+        upcoming = [e for e in sched["events"] if e["state"] in ("pending", "in_progress")]
+        print(f"wrote {cfg.paths.out}/schedule.json: {len(upcoming)} upcoming events")
+        for k, v in sched["sources"].items():
+            print(f"  {k}: {v['status']}" + (f" ({v['detail']})" if v["detail"] else ""))
+        return 0
+    runner.loop()
+    return 0
+
+
+def cmd_accuracy(cfg: Config, args: argparse.Namespace) -> int:
+    import polars as pl
+
+    from aibol.predict.record import accuracy, format_report
+    from aibol.predict.runner import Runner
+
+    path = cfg.paths.out / "predictions.parquet"
+    if not path.exists():
+        print(f"no saved predictions at {path}; run `aibol run` first")
+        return 1
+    runner = Runner(cfg, history={})
+    runner.poll(datetime.now(UTC))
+    runner.predict(datetime.now(UTC))  # marks rows done with their actual start times
+    plan = runner.plan.plan
+    actual = {r.id: r.actual_start for r in plan.rows if r.actual_start} if plan else {}
+    report = accuracy(pl.read_parquet(path), actual)
+    print(format_report(report, f"Predicted vs actual start times ({len(actual)} events done)"))
+    return 0
+
+
+def cmd_serve(cfg: Config, args: argparse.Namespace) -> int:
+    from aibol.web.serve import make_server
+
+    srv = make_server(cfg.run.host, cfg.run.port, cfg.paths.out)
+    host = "localhost" if cfg.run.host in ("0.0.0.0", "") else cfg.run.host
+    print(f"Serving the schedule read-only at http://{host}:{cfg.run.port}/")
+    print(f"  wall screen:   http://{host}:{cfg.run.port}/#display")
+    print(f"  full schedule: http://{host}:{cfg.run.port}/#schedule")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def cmd_backtest(cfg: Config, args: argparse.Namespace) -> int:
+    import polars as pl
+
+    from aibol.history import events_from_frame, load_history, track_from_frame
+    from aibol.predict.backtest import backtest_cruise, report
+    from aibol.predict.record import format_report
+    from aibol.sources.nes_api import HistoryCache
+
+    stations, names = _stations_and_names(cfg)
+    cache = HistoryCache(cfg.paths.history)
+    history = load_history(cache, names, stations, cfg.thresholds.station_radius_nm)
+    events, track = cache.load("events"), cache.load("track")
+    status = 0
+    for cruise in args.cruise:
+        cruise = cruise.lower()
+        ev = events.filter(pl.col("cruise") == cruise)
+        if ev.is_empty():
+            print(f"{cruise}: not in the history cache")
+            status = 1
+            continue
+        outcomes = backtest_cruise(
+            cruise,
+            events_from_frame(ev),
+            track_from_frame(track.filter(pl.col("cruise") == cruise)),
+            history,
+            stations,
+            names,
+            cfg,
+            args.every_h,
+            args.runs,
+        )
+        title = f"{cruise}: predicted vs actual activity starts, every {args.every_h:g} h"
+        print(format_report(report(outcomes), title))
+        print()
+    return status
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="aibol", description=__doc__)
+    parser.add_argument(
+        "-c",
+        "--config",
+        type=Path,
+        default=None,
+        help="settings file (default: ./aibol.toml if present)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True, metavar="command")
+
+    p = sub.add_parser(
+        "check-plan", help="validate the upcoming events list and show each row's status"
+    )
+    p.add_argument("plan", nargs="?", type=Path, help="events list CSV (default: paths.plan)")
+    p.set_defaults(func=cmd_check_plan)
+
+    p = sub.add_parser(
+        "build-history", help="download past cruise event logs and tracks into the local cache"
+    )
+    p.add_argument(
+        "--cruise", action="append", help="cruise id to include (repeatable; default: from config)"
+    )
+    p.set_defaults(func=cmd_build_history)
+
+    p = sub.add_parser(
+        "run", help="poll the data sources and keep the predicted schedule up to date"
+    )
+    p.add_argument("--once", action="store_true", help="make one schedule and exit")
+    p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("serve", help="serve the schedule web page on the local network (read-only)")
+    p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser(
+        "backtest", help="replay a past cruise and report prediction error and interval coverage"
+    )
+    p.add_argument("cruise", nargs="+", help="cruise id(s) in the history cache, e.g. en727")
+    p.add_argument("--every-h", type=float, default=2.0, help="hours between replayed predictions")
+    p.add_argument("--runs", type=int, default=500, help="simulated runs per prediction")
+    p.set_defaults(func=cmd_backtest)
+
+    p = sub.add_parser("accuracy", help="compare saved predictions with what actually happened")
+    p.set_defaults(func=cmd_accuracy)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    cfg = load_config(args.config)
+    return args.func(cfg, args) or 0

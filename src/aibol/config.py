@@ -1,0 +1,89 @@
+"""Configuration loaded from aibol.toml. Every setting has a default.
+
+Units are in the field names: _min minutes, _s seconds, _nm nautical miles,
+_kn knots.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+
+DEFAULT_CONFIG_FILE = Path("aibol.toml")
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Sources(_Section):
+    ship_url: str = "http://localhost:8000"
+    elog_url: str | None = None
+    elog_csv: Path | None = None
+    nes_api_url: str = "https://nes-lter-api.whoi.edu/api/v3"
+    timeout_s: float = Field(20.0, gt=0)
+
+
+class Paths(_Section):
+    plan: Path = Path("plan/events.csv")
+    history: Path = Path("data/history")
+    out: Path = Path("out")
+    instruments: Path | None = None  # None: use the packaged mapping table
+
+
+class Thresholds(_Section):
+    ship_stale_min: float = Field(10.0, gt=0)
+    elog_stale_min: float = Field(30.0, gt=0)
+    schedule_stale_min: float = Field(15.0, gt=0)
+    min_samples: int = Field(5, ge=1)
+    station_radius_nm: float = Field(1.0, gt=0)
+    coord_conflict_nm: float = Field(2.0, gt=0)
+    on_station_kn: float = Field(2.0, gt=0)
+    stopped_kn: float = Field(1.0, ge=0)
+    max_speed_kn: float = Field(20.0, gt=0)
+    sog_window_min: float = Field(30.0, gt=0)
+
+
+class Model(_Section):
+    current_weight: float = Field(3.0, gt=0)
+    n_runs: int = Field(2000, ge=10)
+    seed: int = 42
+    max_duration_min: float = Field(600.0, gt=0)
+    default_transit_kn: float = Field(9.0, gt=0)
+    history_cruise_types: list[str] = ["NES-LTER"]
+    history_cruises: list[str] = []  # empty: every cruise of the types above
+
+
+class Display(_Section):
+    timezone: str = "America/New_York"
+    display_count: int = Field(3, ge=1, le=20)
+
+
+class Run(_Section):
+    poll_s: float = Field(60.0, gt=0)
+    predict_every_s: float = Field(300.0, gt=0)
+    host: str = "0.0.0.0"
+    port: int = Field(8080, ge=1, le=65535)
+
+
+class Config(_Section):
+    cruise: str = ""
+    vessel: str = ""
+    sources: Sources = Sources()
+    paths: Paths = Paths()
+    thresholds: Thresholds = Thresholds()
+    model: Model = Model()
+    display: Display = Display()
+    run: Run = Run()
+
+
+def load_config(path: Path | None = None) -> Config:
+    """Load settings from a TOML file; a missing default file gives defaults."""
+    if path is None:
+        path = DEFAULT_CONFIG_FILE
+        if not path.exists():
+            return Config()
+    with open(path, "rb") as f:
+        return Config.model_validate(tomllib.load(f))

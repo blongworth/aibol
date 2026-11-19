@@ -1,0 +1,13 @@
+station,event,duration_min,status,notes
+L1,CTD,,done,
+L1,Bongo,,done,
+L2,CTD,,,
+L2,Bongo,,,
+L2,Ring Net,,,
+L4,CTD,,,
+L4,Bongo,,,
+L5,CTD,,,
+L5,IKMT,,,night tow
+L6,CTD,,skip,weather
+L7,CTD,,,
+L7,Glider recovery,60,,

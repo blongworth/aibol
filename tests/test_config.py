@@ -1,0 +1,39 @@
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from aibol.config import Config, load_config
+
+
+def test_defaults_when_no_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cfg = load_config()
+    assert cfg == Config()
+    assert cfg.display.display_count == 3
+    assert cfg.thresholds.min_samples == 5
+    assert cfg.thresholds.ship_stale_min == 10
+
+
+def test_loads_toml(tmp_path: Path):
+    f = tmp_path / "aibol.toml"
+    f.write_text('cruise = "en999"\n[display]\ndisplay_count = 5\n[thresholds]\nmin_samples = 8\n')
+    cfg = load_config(f)
+    assert cfg.cruise == "en999"
+    assert cfg.display.display_count == 5
+    assert cfg.thresholds.min_samples == 8
+    assert cfg.thresholds.station_radius_nm == 1.0  # untouched default
+
+
+def test_rejects_invalid_threshold(tmp_path: Path):
+    f = tmp_path / "aibol.toml"
+    f.write_text("[thresholds]\nstation_radius_nm = -1\n")
+    with pytest.raises(ValidationError, match="station_radius_nm"):
+        load_config(f)
+
+
+def test_rejects_unknown_key(tmp_path: Path):
+    f = tmp_path / "aibol.toml"
+    f.write_text("[thresholds]\nstation_radius = 1\n")
+    with pytest.raises(ValidationError):
+        load_config(f)
