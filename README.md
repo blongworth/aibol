@@ -35,6 +35,7 @@ plan to do them. Consecutive rows at the same station are one station visit.
 | `latitude`, `longitude` | only for stations not in the NES-LTER station list | Decimal degrees. For known stations they override the station list position (a large difference is reported). |
 | `duration_min` | no | Planned duration in minutes, used when there is not enough history for this activity. |
 | `status` | no | `done` or `skip`. Rows are also marked done automatically when the event log shows them. |
+| `expected_start` | no | Your own estimate of when the activity will start, e.g. `2026-11-20 22:00` (display time zone) or `2026-11-21T03:00Z`. See "Expected start times" below. |
 | `notes` | no | Free text. |
 
 Example (`examples/events.csv`):
@@ -55,8 +56,8 @@ L7,CTD,,,
 L7,Glider recovery,60,,
 ```
 
-Edit the file whenever the plan changes; the predictor reloads it on the next
-cycle. If an edit makes the file invalid, the last valid version stays in use
+Edit the file whenever the plan changes, by hand or on the web page's edit view
+(`#edit`, below); the predictor reloads it on the next cycle. If an edit makes the file invalid, the last valid version stays in use
 and the errors are shown on the web page.
 
 Check a list before relying on it:
@@ -114,6 +115,13 @@ Open the page from any machine on the ship network:
   a browser in full-screen mode on this address; it refreshes itself.
 - **Full schedule:** `http://<host>:8080/#schedule` lists every event with start
   and end times in local time and UTC, ranges, data freshness and any warnings.
+- **Edit events:** `http://<host>:8080/#edit` edits the events list: add, delete and
+  reorder rows, mark rows done or skipped, and set planned durations and expected
+  start times, with the current prediction beside each row. Saving checks the whole
+  list first and shows any errors by row; nothing is written until it is valid.
+  If someone else changed the list since you opened it, saving is refused and you
+  reload. Each replaced version is kept in `plan/backups/`. Anyone on the ship
+  network can edit; set `allow_edits = false` under `[run]` to make the page read-only.
 
 To keep both running after logout, use `launchd` (macOS) or `systemd` (Linux).
 A minimal systemd unit:
@@ -151,6 +159,26 @@ uv run aibol accuracy      # predicted vs actual start times, by lead time
 - `no estimate`: no history and no `duration_min`; it was counted as 0 minutes.
 - `stale data`: the ship position or event log has not updated recently.
   Ranges are hidden until it recovers.
+- `manual N%`: this time was moved by an expected start you entered, or follows
+  one. No range is shown, because your estimate has no known spread.
+
+### Expected start times
+
+An expected start is blended with the model's time for that activity:
+
+| how far ahead | weight of your time |
+|---|---|
+| 12 h or more | 100% |
+| 7 h | 50% |
+| 2 h or less | 0% (model only) |
+
+"How far ahead" is the later of your time and the model's. So a night tow you
+expect at 22:00 tomorrow stays at 22:00 until the evening, then the model takes
+over as the activity gets close. If your time is later than the model's, the
+ship is predicted to wait and everything after moves with it. If it is earlier
+than the work before it allows, the model's time is used and a note says so.
+The weight shown is the average over the simulated runs. Change the 12 h and
+2 h with `manual_full_h` and `manual_zero_h` under `[model]`.
 
 ## Development
 

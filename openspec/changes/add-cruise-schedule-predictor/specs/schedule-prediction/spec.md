@@ -35,9 +35,39 @@ The system SHALL report a P10–P90 interval for a predicted time only when ever
 - **WHEN** an earlier activity in the sequence uses a planned duration from the events list
 - **THEN** that event and every later event show only point estimates, labelled "plan-based"
 
+#### Scenario: Manual time upstream
+- **WHEN** an earlier activity's time was moved by a manual expected start
+- **THEN** that event and every later event show only point estimates, labelled "manual"
+
 #### Scenario: Stale inputs
 - **WHEN** the ship state is stale
 - **THEN** intervals are left out and each time is labelled as based on stale data
+
+### Requirement: Manual expected start times
+When a pending row has an `expected_start`, the system SHALL blend it with the model's time for that activity. The user's weight SHALL be 1 at a lead time of at least 12 h (configurable) and fall linearly to 0 at 2 h (configurable); lead time is the later of the two times. An activity SHALL NOT start before the end of the work before it. Later events SHALL follow from the blended time.
+
+#### Scenario: Far ahead
+- **WHEN** the user expects an activity in 20 h and the model predicts 15 h
+- **THEN** the predicted start is 20 h from now, labelled "manual", and later events move with it
+
+#### Scenario: Closer
+- **WHEN** the user expects an activity in 7 h and the model predicts 5 h
+- **THEN** the predicted start is 6 h from now (weight 0.5)
+
+#### Scenario: Close
+- **WHEN** the user's time and the model's time are both less than 2 h away
+- **THEN** the model's time is used with its interval, as if no time had been entered
+
+#### Scenario: Earlier than possible
+- **WHEN** the user's time is before the model's earliest possible start for that activity
+- **THEN** the model's time is used and a note says the entered time is earlier than the model allows
+
+### Requirement: Manual time labelling
+An event whose time depends on a manual time with weight above 0 SHALL show no interval and SHALL be labelled "manual". The activity with the manual time SHALL report the weight used and the time the user entered.
+
+#### Scenario: Weight reported
+- **WHEN** an activity's expected start was used with weight 0.5
+- **THEN** its entry in the schedule data has the entered time, weight 0.5 and label "manual"
 
 ### Requirement: Refresh on new data
 The system SHALL produce a new schedule when a new event is logged, and at a set interval (default 5 minutes) otherwise. Each schedule SHALL record the time it was made and the time of each input it used.

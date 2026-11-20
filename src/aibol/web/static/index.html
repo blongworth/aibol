@@ -23,7 +23,7 @@
 <main id="schedule" class="view sched" hidden>
   <header class="s-head">
     <h1 id="s-title">Cruise schedule</h1>
-    <nav><a href="#display">Large-print display</a></nav>
+    <nav><a href="#display">Large-print display</a> · <a href="#edit">Edit events</a></nav>
   </header>
   <div id="s-warn" class="s-warn" hidden></div>
   <section class="s-status" aria-label="Ship and data status">
@@ -46,6 +46,32 @@
   </div>
   <section id="s-messages" class="s-messages"></section>
 </main>
+<main id="edit" class="view sched edit" hidden>
+  <header class="s-head">
+    <h1>Edit upcoming events</h1>
+    <nav><a href="#schedule">Full schedule</a> · <a href="#display">Large-print display</a></nav>
+  </header>
+  <p class="e-help">One row per activity, in the order planned; consecutive rows at the same station are one visit.
+    <b>Expected start</b> is optional: your own estimate of when an activity will start. It is used as given while
+    the activity is more than <span id="e-full">12</span> h away, and the model takes over gradually until <span id="e-zero">2</span> h before.</p>
+  <p id="e-info" class="e-info"></p>
+  <div class="e-bar">
+    <button type="button" id="e-save" class="primary">Save</button>
+    <button type="button" id="e-discard">Discard changes</button>
+    <button type="button" id="e-add">Add row</button>
+    <span id="e-msg" class="e-msg" role="status"></span>
+  </div>
+  <section id="e-errors" class="e-errors"></section>
+  <div class="s-tablewrap">
+    <table class="s-table e-table">
+      <thead><tr id="e-head"></tr></thead>
+      <tbody id="e-rows"></tbody>
+    </table>
+  </div>
+  <datalist id="ed-stations"></datalist>
+  <datalist id="ed-events"></datalist>
+</main>
 <script src="app.js"></script>
+<script src="edit.js"></script>
 </body>
 </html>

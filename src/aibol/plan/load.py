@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from aibol.events.activities import Activity
 from aibol.events.normalize import Normalizer
@@ -14,7 +15,7 @@ from aibol.plan.models import Plan, PlanError, PlanRow
 from aibol.sources.stations import StationTable
 
 REQUIRED = ("station", "event")
-OPTIONAL = ("latitude", "longitude", "duration_min", "status", "notes")
+OPTIONAL = ("latitude", "longitude", "duration_min", "status", "expected_start", "notes")
 
 
 def _num(value: str, field: str, where: str, errors: list[str]) -> float | None:
@@ -27,11 +28,32 @@ def _num(value: str, field: str, where: str, errors: list[str]) -> float | None:
         return None
 
 
+def parse_time(value: str, tz: str) -> datetime:
+    """ISO 8601 date and time; without a UTC offset it is read in `tz`. Returns UTC."""
+    t = datetime.fromisoformat(value.strip().replace("z", "Z"))
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=ZoneInfo(tz))
+    return t.astimezone(UTC)
+
+
+def _time(value: str, field: str, where: str, tz: str, errors: list[str]) -> datetime | None:
+    if value is None or value.strip() == "":
+        return None
+    try:
+        return parse_time(value, tz)
+    except ValueError:
+        errors.append(
+            f"{where}: {field} {value!r} is not a date and time (use e.g. 2026-11-20 22:00)"
+        )
+        return None
+
+
 def load_plan(
     path: Path,
     stations: StationTable,
     normalizer: Normalizer,
     conflict_nm: float = 2.0,
+    tz: str = "UTC",
 ) -> Plan:
     """Load the events list. Raises PlanError listing every problem by row."""
     path = Path(path)
@@ -61,6 +83,7 @@ def load_plan(
         lat = _num(r.get("latitude", ""), "latitude", where, errors)
         lon = _num(r.get("longitude", ""), "longitude", where, errors)
         dur = _num(r.get("duration_min", ""), "duration_min", where, errors)
+        expected = _time(r.get("expected_start", ""), "expected_start", where, tz, errors)
         if (lat is None) != (lon is None):
             errors.append(f"{where}: give both latitude and longitude, or neither")
         if lat is not None and not -90 <= lat <= 90:
@@ -112,6 +135,7 @@ def load_plan(
                 blocking=rule.blocking if rule else True,
                 duration_min=dur,
                 status=status,
+                expected_start=expected,
                 notes=r.get("notes", ""),
             )
         )
@@ -181,8 +205,16 @@ def _match(plan: Plan, log: CruiseLog) -> None:
 class PlanWatcher:
     """Reloads the events list when the file changes; keeps the last valid one."""
 
-    def __init__(self, path: Path, stations: StationTable, normalizer: Normalizer, conflict_nm):
+    def __init__(
+        self,
+        path: Path,
+        stations: StationTable,
+        normalizer: Normalizer,
+        conflict_nm,
+        tz: str = "UTC",
+    ):
         self.path = Path(path)
+        self.tz = tz
         self.stations = stations
         self.normalizer = normalizer
         self.conflict_nm = conflict_nm
@@ -205,7 +237,7 @@ class PlanWatcher:
             return False
         self._mtime = mtime
         try:
-            plan = load_plan(self.path, self.stations, self.normalizer, self.conflict_nm)
+            plan = load_plan(self.path, self.stations, self.normalizer, self.conflict_nm, self.tz)
         except PlanError as e:
             self.errors = e.errors
             return True

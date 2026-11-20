@@ -2,6 +2,7 @@
 //   #display        large print, next N events (N from schedule.json display_count)
 //   #display?n=5    same, with N set for this screen
 //   #schedule       full table of every event
+//   #edit           edit the upcoming events list (edit.js)
 "use strict";
 
 const DATA_URL = "schedule.json";
@@ -14,7 +15,7 @@ function parseHash() {
   const raw = location.hash.replace(/^#/, "");
   const [view, query] = raw.split("?");
   const params = new URLSearchParams(query || "");
-  return { view: view === "schedule" ? "schedule" : "display", params };
+  return { view: ["schedule", "edit"].includes(view) ? view : "display", params };
 }
 
 function displayCount() {
@@ -246,7 +247,8 @@ function renderSchedule() {
       const newVisit = e.kind === "arrive" || e.station !== prevStation;
       if (newVisit) cls.push("visit-start");
       prevStation = e.station;
-      const est = e.state === "done" ? "done" : e.state === "skip" ? "skipped" : e.state === "in_progress" ? "in progress" : e.label || "history";
+      const manual = e.label === "manual" && e.manual_weight > 0 ? `manual ${Math.round(e.manual_weight * 100)}%` : null;
+      const est = e.state === "done" ? "done" : e.state === "skip" ? "skipped" : e.state === "in_progress" ? "in progress" : manual || e.label || "history";
       return `<tr class="${cls.join(" ")}">
         <td class="s-station">${newVisit ? esc(e.station) : ""}</td>
         <td>${esc(eventName(e))}</td>
@@ -277,8 +279,11 @@ function render() {
   const { view } = parseHash();
   document.getElementById("display").hidden = view !== "display";
   document.getElementById("schedule").hidden = view !== "schedule";
+  document.getElementById("edit").hidden = view !== "edit";
   if (view === "display") renderDisplay();
-  else renderSchedule();
+  else if (view === "schedule") renderSchedule();
+  else if (ed === null && !edLoadError) loadEvents();
+  else renderEdit(false);
 }
 
 async function load() {

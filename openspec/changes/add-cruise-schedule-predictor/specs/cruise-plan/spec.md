@@ -7,7 +7,7 @@ Holds the ordered list of upcoming events (station and activity) that the predic
 ## ADDED Requirements
 
 ### Requirement: Upcoming events list
-The system SHALL read upcoming events from a user-supplied CSV file in visit order. Each row SHALL have a `station` and an `event`. A row MAY also have `latitude`, `longitude`, `duration_min`, `status`, and `notes`. Consecutive rows with the same station SHALL form one station visit.
+The system SHALL read upcoming events from a user-supplied CSV file in visit order. Each row SHALL have a `station` and an `event`. A row MAY also have `latitude`, `longitude`, `duration_min`, `status`, `expected_start`, and `notes`. Consecutive rows with the same station SHALL form one station visit.
 
 #### Scenario: Minimal list
 - **WHEN** the file has rows `L4,CTD`, `L4,Bongo`, `L5,CTD`
@@ -16,6 +16,17 @@ The system SHALL read upcoming events from a user-supplied CSV file in visit ord
 #### Scenario: Station revisited
 - **WHEN** rows for L5 appear, then rows for L6, then rows for L5 again
 - **THEN** the plan has two separate visits to L5, in that order
+
+### Requirement: Expected start times
+A row MAY give an `expected_start`: the user's own estimate of when that activity will start, as an ISO 8601 date and time. A time with no UTC offset SHALL be read in the display time zone. An `expected_start` that cannot be read SHALL be a validation error for that row.
+
+#### Scenario: Local time
+- **WHEN** a row has `expected_start` `2026-11-20 22:00` and the display time zone is America/New_York
+- **THEN** the row's expected start is 2026-11-21 03:00 UTC
+
+#### Scenario: Unreadable time
+- **WHEN** a row has `expected_start` `tonight`
+- **THEN** loading reports an error naming that row and the last valid list stays in use
 
 ### Requirement: Resolve station names
 The system SHALL match station names to the NES-LTER station list (for example L1–L11, MVCO, u/d stations), ignoring case, and use its coordinates when the row gives none. A station not on the list SHALL have coordinates in the row. When given coordinates differ from the station list by more than a set distance, the system SHALL keep the given coordinates and report the difference.

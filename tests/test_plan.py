@@ -169,3 +169,24 @@ def test_status_done_overrides(tmp_path):
     plan = load(write(tmp_path, "station,event,status\nL4,CTD,done\nL5,CTD,\n"))
     apply_status(plan, process_cruise([], NORM, ST))
     assert [r.state for r in plan.rows] == ["done", "pending"]
+
+
+# --- 10.1 expected start ------------------------------------------------------
+
+
+def test_expected_start_local_time(tmp_path):
+    p = tmp_path / "events.csv"
+    p.write_text(
+        "station,event,expected_start\nL5,IKMT,2026-11-20 22:00\nL6,CTD,2026-11-21T04:00Z\n"
+    )
+    plan = load_plan(p, ST, NORM, 2.0, "America/New_York")
+    assert plan.rows[0].expected_start == datetime(2026, 11, 21, 3, 0, tzinfo=UTC)
+    assert plan.rows[1].expected_start == datetime(2026, 11, 21, 4, 0, tzinfo=UTC)
+
+
+def test_expected_start_unreadable(tmp_path):
+    p = tmp_path / "events.csv"
+    p.write_text("station,event,expected_start\nL5,IKMT,tonight\n")
+    with pytest.raises(PlanError) as e:
+        load_plan(p, ST, NORM, 2.0, "America/New_York")
+    assert "row 1" in e.value.errors[0] and "expected_start" in e.value.errors[0]

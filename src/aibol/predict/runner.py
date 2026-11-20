@@ -76,7 +76,9 @@ class Runner:
                 cfg.sources.elog_url, cfg.sources.elog_csv, cfg.cruise, cfg.sources.timeout_s
             )
         self.events = events
-        self.plan = PlanWatcher(cfg.paths.plan, self.stations, self.names, th.coord_conflict_nm)
+        self.plan = PlanWatcher(
+            cfg.paths.plan, self.stations, self.names, th.coord_conflict_nm, cfg.display.timezone
+        )
         self.last_predict: datetime | None = None
         self.schedule: dict | None = None
 
@@ -139,6 +141,8 @@ class Runner:
                 th.station_radius_nm,
                 cfg.model.n_runs,
                 cfg.model.seed,
+                cfg.model.manual_full_h,
+                cfg.model.manual_zero_h,
             )
         schedule = build_schedule(
             ScheduleInputs(

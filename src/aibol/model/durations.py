@@ -18,7 +18,7 @@ from typing import Literal
 from aibol.events.activities import Activity
 from aibol.events.visits import Visit
 
-Basis = Literal["history", "plan-based", "no-estimate"]
+Basis = Literal["history", "manual", "plan-based", "no-estimate"]
 OVERHEAD = "station overhead"  # time on station between and after activities
 APPROACH = "station approach"  # arrival on station to the first activity
 

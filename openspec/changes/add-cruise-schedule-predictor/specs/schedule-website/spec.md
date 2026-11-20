@@ -87,9 +87,31 @@ The page and everything it needs SHALL be served from the local server, with no 
 - **WHEN** the ship has no internet connection
 - **THEN** the page loads and displays fully from the local server
 
-### Requirement: Read-only server
-The local web server SHALL serve the page and schedule data only. It SHALL accept no input over the network.
+### Requirement: Edit view
+The page SHALL have an edit view (`#edit`), linked from the schedule view, where users can change the upcoming events list: add, delete and reorder rows, and set each row's station, event, status, planned duration, expected start, position and notes. The view SHALL show each row's current predicted start beside the expected start, take times in the display time zone, and suggest known station and event names.
+
+#### Scenario: Set an expected start
+- **WHEN** a user enters 22:00 tomorrow as the expected start of the IKMT at L5 and saves
+- **THEN** the events list file has that time in its `expected_start` column, and the next schedule labels that IKMT "manual"
+
+### Requirement: Saving edits
+Saving SHALL validate the whole list and write it to the events list file, so the predictor picks it up on its next cycle.
+
+#### Scenario: Invalid edit
+- **WHEN** a user saves a row with a station that is not in the station list and no position
+- **THEN** nothing is written and the edit view shows the error for that row
+
+#### Scenario: File changed meanwhile
+- **WHEN** the events list file changed after the edit view loaded it (another user, or a hand edit)
+- **THEN** saving is refused with a message to reload, and nothing is overwritten
+
+### Requirement: Limited server input
+The local web server SHALL accept input only to replace the upcoming events list, as JSON from the edit view, and only when editing is enabled in the configuration (default enabled). It SHALL keep a copy of each replaced version of the file. Every other write request SHALL be refused.
 
 #### Scenario: Write attempt
-- **WHEN** a client sends a POST request to the server
+- **WHEN** a client sends a POST request to any other address
 - **THEN** the server refuses it and nothing is changed
+
+#### Scenario: Editing disabled
+- **WHEN** editing is disabled in the configuration
+- **THEN** the edit view is read-only and the server refuses changes to the events list

@@ -250,3 +250,60 @@ def test_accuracy_report():
 
 def test_fixture_dir_exists():
     assert (Path(__file__).parent / "data" / "en727_events.csv").exists()
+
+
+# --- 10.2 manual expected starts ----------------------------------------------
+
+
+def manual_plan(tmp_path, rows):
+    return plan_from(tmp_path, "station,event,expected_start\n" + rows + "L6,CTD,\n")
+
+
+def run_manual(plan):
+    l5 = ST.lookup("L5")
+    d, tm = models()
+    ev = simulate(plan, StartState(NOW, "L5", l5.lat, l5.lon, 0.0), d, tm, n_runs=300)
+    return {e["id"]: e for e in schedule(plan, ev)["events"]}
+
+
+def at(hours):
+    return (NOW + timedelta(hours=hours)).isoformat()
+
+
+def test_manual_weight():
+    from aibol.predict.simulate import manual_weight
+
+    assert manual_weight(20 * 60, 12, 2) == 1.0
+    assert manual_weight(7 * 60, 12, 2) == pytest.approx(0.5)
+    assert manual_weight(60, 12, 2) == 0.0
+
+
+def test_manual_far_ahead(tmp_path):
+    ev = run_manual(manual_plan(tmp_path, f"L5,CTD,{at(20)}\n"))
+    ctd = ev["r1"]
+    assert t(ctd["start"]) == NOW + timedelta(hours=20)
+    assert ctd["label"] == "manual" and ctd["start_p10"] is None
+    assert ctd["manual_weight"] == 1.0 and t(ctd["expected_start"]) == NOW + timedelta(hours=20)
+    later = ev["arrive-r2"]
+    assert later["label"] == "manual" and t(later["start"]) > NOW + timedelta(hours=20)
+
+
+def test_manual_closer(tmp_path):
+    ctd = run_manual(manual_plan(tmp_path, f"L5,CTD,{at(7)}\n"))["r1"]
+    # Ship is on station, so the model's start is now; weight 0.5 at 7 h ahead.
+    assert t(ctd["start"]) == NOW + timedelta(hours=3.5)
+    assert ctd["manual_weight"] == 0.5
+
+
+def test_manual_close(tmp_path):
+    ev = run_manual(manual_plan(tmp_path, f"L5,CTD,{at(1)}\n"))
+    assert t(ev["r1"]["start"]) == NOW
+    assert ev["r1"]["label"] is None and ev["r1"]["manual_weight"] == 0.0
+    assert ev["arrive-r2"]["start_p10"] is not None
+
+
+def test_manual_earlier_than_possible(tmp_path):
+    ev = run_manual(manual_plan(tmp_path, f"L5,CTD,\nL5,Bongo,{at(0.1)}\n"))
+    bongo = ev["r2"]
+    assert t(bongo["start"]) >= NOW + timedelta(minutes=30)  # after the CTD
+    assert bongo["label"] is None and "earlier than" in bongo["notes"]

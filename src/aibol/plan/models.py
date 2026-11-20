@@ -22,6 +22,7 @@ class PlanRow:
     blocking: bool
     duration_min: float | None = None
     status: Literal["done", "skip"] | None = None  # user override
+    expected_start: datetime | None = None  # the user's own estimate (UTC), blended by the model
     notes: str = ""
     state: RowState = "pending"
     actual_start: datetime | None = None

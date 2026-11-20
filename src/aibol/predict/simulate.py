@@ -9,7 +9,14 @@ Durations and leg speeds are drawn from the models. The point estimate of each
 time is the median over runs; P10 and P90 bound the interval.
 
 Each predicted time also carries a basis, the weakest input it depends on:
-history > plan-based > no-estimate. An interval is meaningful only for history.
+history > manual > plan-based > no-estimate. An interval is meaningful only for history.
+
+A row with an `expected_start` (the user's own estimate) is blended with the
+model's start: the user's time counts fully when the activity is far ahead and
+not at all when it is close (see `manual_weight`). The blended start is never
+before the model's start, which is the end of the work before it; when the
+user's time is later, the ship waits. Every event from the first one moved this
+way has basis `manual`, since the user's time has no known spread.
 """
 
 from __future__ import annotations
@@ -25,7 +32,7 @@ from aibol.model.transit import TransitModel
 from aibol.plan.models import Plan, PlanRow
 
 Kind = Literal["arrive", "activity", "depart"]
-RANK = {"history": 2, "plan-based": 1, "no-estimate": 0}
+RANK = {"history": 3, "manual": 2, "plan-based": 1, "no-estimate": 0}
 BY_RANK = {v: k for k, v in RANK.items()}
 
 
@@ -45,6 +52,18 @@ class PredEvent:
     starts: list[float] = field(default_factory=list)  # minutes after now, one per run
     ends: list[float] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    weights: list[float] = field(default_factory=list)  # manual weight used, one per run
+
+    @property
+    def manual_weight(self) -> float | None:
+        return sum(self.weights) / len(self.weights) if self.weights else None
+
+
+def manual_weight(lead_min: float, full_h: float, zero_h: float) -> float:
+    """Weight of the user's expected start: 1 at `full_h` or more ahead, 0 at `zero_h` or less."""
+    if full_h <= zero_h:
+        return 1.0 if lead_min > zero_h * 60 else 0.0
+    return min(1.0, max(0.0, (lead_min / 60 - zero_h) / (full_h - zero_h)))
 
 
 @dataclass
@@ -74,6 +93,8 @@ def simulate(
     radius_nm: float = 1.0,
     n_runs: int = 2000,
     seed: int = 42,
+    manual_full_h: float = 12.0,
+    manual_zero_h: float = 2.0,
 ) -> list[PredEvent]:
     # Pending rows, grouped into visits in list order.
     visits: list[tuple[str, float, float, list[PlanRow]]] = []
@@ -149,6 +170,13 @@ def simulate(
                     dur = elapsed + est.draw_remaining(rng, elapsed)
                 else:
                     s = t
+                    if r.expected_start is not None:
+                        u = (r.expected_start - start.now).total_seconds() / 60
+                        w = manual_weight(max(u, s), manual_full_h, manual_zero_h)
+                        later = u > s  # an earlier time is not possible: the model's is used
+                        if later:
+                            s += w * (u - s)
+                        ev.weights.append(w if later else 0.0)
                     dur = est.draw(rng) if r.blocking else 0.0
                 ev.starts.append(s)
                 ev.ends.append(s + dur)
@@ -159,4 +187,25 @@ def simulate(
             depart.starts.append(t)
             depart.ends.append(t)
             lat, lon = slat, slon
+    _mark_manual(events, start.now)
     return events
+
+
+def _mark_manual(events: list[PredEvent], now: datetime) -> None:
+    """Basis `manual` from the first event moved by an expected start onwards."""
+    moved = False
+    for ev in events:
+        row = ev.row
+        if row is not None and row.expected_start is not None and ev.weights:
+            if ev.manual_weight > 0:
+                ev.start_basis = weakest(ev.start_basis, "manual")
+                moved = True
+            u = (row.expected_start - now).total_seconds() / 60
+            if u < sorted(ev.starts)[len(ev.starts) // 2] - 1:
+                ev.notes.append(
+                    f"expected start {row.expected_start:%Y-%m-%d %H:%MZ} is earlier than "
+                    "the work before it allows"
+                )
+        if moved:
+            ev.start_basis = weakest(ev.start_basis, "manual")
+            ev.end_basis = weakest(ev.end_basis, "manual")

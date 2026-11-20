@@ -52,6 +52,10 @@ class Model(_Section):
     seed: int = 42
     max_duration_min: float = Field(600.0, gt=0)
     default_transit_kn: float = Field(9.0, gt=0)
+    # Expected starts entered by users count fully this far ahead or more ...
+    manual_full_h: float = Field(12.0, ge=0)
+    # ... and not at all this close, with a linear change between.
+    manual_zero_h: float = Field(2.0, ge=0)
     history_cruise_types: list[str] = ["NES-LTER"]
     history_cruises: list[str] = []  # empty: every cruise of the types above
 
@@ -66,6 +70,7 @@ class Run(_Section):
     predict_every_s: float = Field(300.0, gt=0)
     host: str = "0.0.0.0"
     port: int = Field(8080, ge=1, le=65535)
+    allow_edits: bool = True  # the #edit page may replace the events list
 
 
 class Config(_Section):

@@ -59,3 +59,10 @@
 - [x] 9.1 Implement `aibol backtest` replaying a past cruise (events + API v3 underway track) at fixed intervals; verify it reports error and P10–P90 coverage by lead time for en727
 - [x] 9.2 Run backtests on at least three past cruises and record coverage in `docs/calibration.md`; verify coverage is near 80% or adjust the minimum sample size / weighting and document the change
 - [x] 9.3 End-to-end check with the sharp-tracker NMEA simulator, a CSV event source and a CSV events list; verify the page updates as simulated events are appended
+
+## 10. Manual edits
+
+- [x] 10.1 Add `expected_start` to the events list (ISO 8601, no offset read in the display time zone); verify local-time and unreadable-time tests
+- [x] 10.2 Blend expected starts in the simulation (lead-time weight, earliest-start clamp, `manual` basis downstream, weight and entered time in the output); verify far, closer, close and earlier-than-possible tests
+- [x] 10.3 Add `GET`/`PUT /api/events` to `aibol serve` (JSON only, version check, validation, backup, `run.allow_edits`); verify save, invalid, conflict, disabled and other-POST tests
+- [x] 10.4 Build the `#edit` view (add, delete, reorder, fields, predicted start beside expected start, station/event suggestions, errors shown); verify in a browser that a saved expected start appears as "manual" on the schedule

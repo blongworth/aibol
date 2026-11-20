@@ -40,7 +40,9 @@ def cmd_check_plan(cfg: Config, args: argparse.Namespace) -> int:
     stations, names = _stations_and_names(cfg)
     path = args.plan or cfg.paths.plan
     try:
-        plan = load_plan(path, stations, names, cfg.thresholds.coord_conflict_nm)
+        plan = load_plan(
+            path, stations, names, cfg.thresholds.coord_conflict_nm, cfg.display.timezone
+        )
     except PlanError as e:
         print(f"{path}: {len(e.errors)} problem(s)")
         for err in e.errors:
@@ -108,13 +110,26 @@ def cmd_accuracy(cfg: Config, args: argparse.Namespace) -> int:
 
 
 def cmd_serve(cfg: Config, args: argparse.Namespace) -> int:
+    from aibol.web.editor import EventsEditor
     from aibol.web.serve import make_server
 
-    srv = make_server(cfg.run.host, cfg.run.port, cfg.paths.out)
+    stations, names = _stations_and_names(cfg)
+    editor = EventsEditor(
+        cfg.paths.plan,
+        stations,
+        names,
+        cfg.display.timezone,
+        cfg.thresholds.coord_conflict_nm,
+        cfg.run.allow_edits,
+        (cfg.model.manual_full_h, cfg.model.manual_zero_h),
+    )
+    srv = make_server(cfg.run.host, cfg.run.port, cfg.paths.out, editor)
     host = "localhost" if cfg.run.host in ("0.0.0.0", "") else cfg.run.host
-    print(f"Serving the schedule read-only at http://{host}:{cfg.run.port}/")
+    edits = f"editing {cfg.paths.plan}" if cfg.run.allow_edits else "editing turned off"
+    print(f"Serving the schedule at http://{host}:{cfg.run.port}/ ({edits})")
     print(f"  wall screen:   http://{host}:{cfg.run.port}/#display")
     print(f"  full schedule: http://{host}:{cfg.run.port}/#schedule")
+    print(f"  edit events:   http://{host}:{cfg.run.port}/#edit")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -190,7 +205,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--once", action="store_true", help="make one schedule and exit")
     p.set_defaults(func=cmd_run)
 
-    p = sub.add_parser("serve", help="serve the schedule web page on the local network (read-only)")
+    p = sub.add_parser(
+        "serve", help="serve the schedule web page and its edit view on the local network"
+    )
     p.set_defaults(func=cmd_serve)
 
     p = sub.add_parser(

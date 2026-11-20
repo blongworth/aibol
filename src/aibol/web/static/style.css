@@ -182,3 +182,42 @@ a:focus-visible { outline: 3px solid var(--now); outline-offset: 2px; }
 .st-unavailable { color: #b42318; font-weight: 700; }
 .s-messages h2 { font-size: 15px; margin: 20px 0 6px; }
 .s-messages ul { margin: 0; padding-left: 20px; color: var(--s-muted); }
+
+/* ---------------- edit view ---------------- */
+
+.e-help, .e-info { max-width: 80ch; color: var(--s-muted); margin: 4px 0 8px; }
+.e-info { font-size: 13px; }
+.e-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.edit button {
+  font: inherit; font-size: 14px; padding: 6px 12px; border: 1px solid var(--s-rule);
+  border-radius: 6px; background: #fff; color: var(--s-fg); cursor: pointer;
+}
+.edit button.primary { background: #1f5fae; border-color: #1f5fae; color: #fff; font-weight: 600; }
+.edit button:disabled { opacity: 0.45; cursor: default; }
+.edit button:focus-visible, .e-table input:focus-visible, .e-table select:focus-visible {
+  outline: 3px solid #1f5fae; outline-offset: 1px;
+}
+.e-msg { font-size: 14px; color: var(--s-muted); }
+.e-msg.ok { color: #176a2c; font-weight: 600; }
+.e-msg.bad { color: #a4161a; font-weight: 600; }
+.e-errors h2 { font-size: 15px; margin: 8px 0 4px; color: #a4161a; }
+.e-errors ul { margin: 0 0 8px; padding-left: 20px; color: #a4161a; }
+.e-table { min-width: 1150px; }
+.e-table td { padding: 3px 4px; vertical-align: middle; }
+.e-table input, .e-table select {
+  font: inherit; font-size: 14px; width: 100%; padding: 3px 5px;
+  border: 1px solid var(--s-rule); border-radius: 4px; background: #fff; color: var(--s-fg);
+}
+.e-table input:disabled, .e-table select:disabled { background: transparent; border-color: transparent; color: inherit; }
+.e-table .ed-station { width: 7em; }
+.e-table .ed-event { width: 16em; }
+.e-table .ed-num { width: 6em; }
+.e-table .ed-time { width: 13.5em; }
+.e-table .ed-notes { min-width: 10em; }
+.e-table td.ed-n { color: var(--s-muted); text-align: right; }
+.e-table td.ed-pred { white-space: nowrap; color: var(--s-muted); font-size: 13px; }
+.e-table tr.skip td:nth-child(2) { text-decoration: none; }
+.e-table tr.done input, .e-table tr.done select, .e-table tr.skip input, .e-table tr.skip select { color: var(--s-done); }
+.e-table tr.ed-bad td { background: #fdecec; }
+.e-table td.ed-tools { white-space: nowrap; }
+.e-table td.ed-tools button { padding: 2px 8px; font-size: 13px; }

@@ -12,7 +12,12 @@ from pathlib import Path
 from aibol.plan.models import Plan
 from aibol.predict.simulate import PredEvent, summarize
 
-LABELS = {"history": None, "plan-based": "plan-based", "no-estimate": "no estimate"}
+LABELS = {
+    "history": None,
+    "manual": "manual",
+    "plan-based": "plan-based",
+    "no-estimate": "no estimate",
+}
 SCHEMA_VERSION = 1
 
 
@@ -84,6 +89,8 @@ def build_schedule(inp: ScheduleInputs) -> dict:
                         "end_p10": None,
                         "end_p90": None,
                         "label": None,
+                        "expected_start": iso(r.expected_start),
+                        "manual_weight": None,
                         "notes": r.notes,
                     }
                 )
@@ -113,6 +120,8 @@ def build_schedule(inp: ScheduleInputs) -> dict:
                 "label": label_s,
                 "end_label": label_e,
                 "basis": ev.end_basis,
+                "expected_start": iso(ev.row.expected_start) if ev.row else None,
+                "manual_weight": (None if ev.manual_weight is None else round(ev.manual_weight, 2)),
                 "notes": "; ".join([*ev.notes, (ev.row.notes if ev.row else "")]).strip("; "),
             }
         )

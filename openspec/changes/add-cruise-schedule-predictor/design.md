@@ -89,11 +89,16 @@ The repository starts as an empty uv package (`src/aibol/__init__.py`). Each inp
 - The point estimate is the median and the interval is P10–P90.
 - **Gating:** each event carries a `basis` that is the weakest of the inputs used to reach it: `history` (sample size ≥ the minimum) > `plan-based` > `no-estimate`, with `stale` applied over any of them. An interval is published only when the basis is `history`.
 - An activity with no estimate is given zero duration, and every later event is marked `no-estimate` so the omission is visible.
+- **Manual expected starts:** in each run, an activity with an `expected_start` u (minutes from now) and model start s gets start `max(s, s + w·(u − s))`, with w = 1 at a lead time of `manual_full_h` (12 h) or more, 0 at `manual_zero_h` (2 h) or less, linear between, and lead = max(u, s). The `max` keeps the activity after the work before it; when u is later the ship waits. An activity with mean weight above 0 and every later event get basis `manual` (between `history` and `plan-based`), so no interval is shown: the user's time has no known spread, and intervals after it would be too narrow.
 
 ### Run loop and outputs
 - `aibol run` polls position every 60 s and the Elog every 60 s. It re-predicts on a new event or every 5 min.
 - It writes `out/schedule.json` atomically (temporary file then rename) and appends to `out/predictions.parquet`.
-- `aibol serve` serves `web/static` and `out/` read-only. It uses stdlib `http.server` with GET/HEAD only, so it needs no extra dependency and binds to the LAN interface.
+- `aibol serve` serves `web/static` and `out/`. It uses stdlib `http.server`, so it needs no extra dependency, and binds to the LAN interface. Its only input is `GET`/`PUT /api/events`, which reads and replaces the events list for the edit view (`#edit`):
+  - `PUT` takes JSON only, so a plain HTML form on another site cannot send it, and it is refused when `run.allow_edits` is false.
+  - The request carries the SHA-256 of the file it was based on; a different current file gives 409, so concurrent edits are never silently overwritten.
+  - The whole list is validated with the same loader as the predictor before writing; errors give 422 and nothing is written.
+  - The old file is copied to `<plan dir>/backups/` and the new one replaces it atomically.
 - The page is plain HTML and JS with no framework or CDN. It polls `schedule.json` every 60 s and uses a set display time zone (default America/New_York).
 - One page, two views chosen by the URL hash: `#display` (large print, the default) and `#schedule` (full table). Both render from the same `schedule.json`, so they never disagree.
 - The display view sizes text with viewport units (`clamp()` on `vh`/`vw`) so the same page reads from about 6 ft on a wall screen and still fits a laptop. It uses a high-contrast dark theme. Each row is one station visit: station, local arrival time, time until arrival, the range, and the events planned there with their start times. The status line and stale warnings use the same large type.
