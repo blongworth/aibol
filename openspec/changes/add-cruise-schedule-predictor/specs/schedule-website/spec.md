@@ -95,7 +95,7 @@ The edit view SHALL group rows into station visits and let users move a whole vi
 
 #### Scenario: Move a station
 - **WHEN** a user drags L5 (CTD, IKMT) above L4
-- **THEN** both L5 rows are saved before the L4 rows, and the predicted starts beside them update within a few seconds
+- **THEN** both L5 rows are in the draft before the L4 rows, and the predicted starts beside them update within a second
 
 #### Scenario: Move into another station
 - **WHEN** a user drags the Bongo of L2 into the L4 group
@@ -106,26 +106,58 @@ The edit view SHALL group rows into station visits and let users move a whole vi
 - **THEN** the drop is refused and nothing changes
 
 #### Scenario: Set an expected start
-- **WHEN** a user enters 22:00 tomorrow as the expected start of the IKMT at L5 and saves
+- **WHEN** a user enters 22:00 tomorrow as the expected start of the IKMT at L5 and publishes
 - **THEN** the events list file has that time in its `expected_start` column, and the next schedule labels that IKMT "manual"
 
-### Requirement: Saving edits
-Saving SHALL validate the whole list and write it to the events list file, so the predictor picks it up within a few seconds. Moves, added and deleted rows SHALL be saved at once when every row has a station and an event; other changes SHALL be saved when the user saves. Saving SHALL give every row without an id a new unique id. After a save the view SHALL refresh the predictions until they reflect the saved list.
+### Requirement: Drafts and publishing
+Changes in the edit view SHALL go to a draft kept by the server, valid or not, and SHALL NOT change what the large-print display and the full schedule show until the draft is published. After each change the edit view SHALL show predicted starts for the draft, made from the same data as the published schedule, with how far each moved from the published prediction. Publishing SHALL validate the draft, replace the events list file with it, and make a new published schedule at once. Discarding SHALL drop the draft. The draft SHALL survive a closed browser or a restart, and SHALL carry over to whoever edits next. Saving a draft SHALL give every row without an id a new unique id. Draft predictions SHALL NOT be written to the prediction log.
 
-#### Scenario: New row
-- **WHEN** a user adds an event to a station
-- **THEN** it is saved once its event is filled in, not before
+#### Scenario: Preview before publishing
+- **WHEN** a user moves L7 ahead of L2 in the edit view
+- **THEN** the edit view shows L7's new predicted arrival within a second, and the large-print display still shows L2 next
 
-#### Scenario: Invalid edit
-- **WHEN** a user saves a row with a station that is not in the station list and no position
-- **THEN** nothing is written and the edit view shows the error for that row
+#### Scenario: Publish
+- **WHEN** the user presses Publish
+- **THEN** the events list file has L7 before L2, and the large-print display and full schedule show L7 next on their next refresh
 
-#### Scenario: File changed meanwhile
-- **WHEN** the events list file changed after the edit view loaded it (another user, or a hand edit)
-- **THEN** the view re-applies its unsaved moves, additions and deletions to the new version and saves that, or, when they no longer apply or there are typed changes, saving is refused with a message to reload, and nothing is overwritten
+#### Scenario: Invalid draft
+- **WHEN** a draft has a station that is not in the station list and no position
+- **THEN** the draft is kept, the edit view shows the error for that row, and it cannot be published
+
+#### Scenario: File changed by hand meanwhile
+- **WHEN** the events list file was edited by hand after the draft started
+- **THEN** publishing is refused with a list of those changes, and replaces them only if the user confirms
+
+### Requirement: Done is published at once
+Marking an event done, or no longer done, in the edit view SHALL change the published events list at once (and the draft, if there is one), without publishing the rest of the draft. Marking an event skipped SHALL be a draft change.
+
+#### Scenario: Mark done during a draft
+- **WHEN** a user with unpublished moves marks the L2 CTD done
+- **THEN** the full schedule shows the L2 CTD done on its next refresh, and the moves stay unpublished
+
+### Requirement: One editor at a time
+Only one edit view SHALL be able to change the draft at a time. Others opening the edit view SHALL see the list read-only, with who is editing and since when, and SHALL be able to take over after confirming. A lock not renewed for `run.lock_timeout_s` (default 120 s) SHALL expire, and the edit view SHALL take it when it is free.
+
+#### Scenario: Second editor
+- **WHEN** Bob opens the edit view while Ann is editing
+- **THEN** Bob sees Ann's changes read-only with "Ann is editing", and a Take over button
+
+#### Scenario: Takeover
+- **WHEN** Bob takes over
+- **THEN** Ann's edit view becomes read-only and says Bob took over, and Bob continues with the draft
+
+#### Scenario: Abandoned lock
+- **WHEN** Ann's laptop sleeps with the edit view open
+- **THEN** after 2 minutes the next person to open the edit view can edit without taking over
+
+### Requirement: Leaving with unpublished changes
+Leaving the edit view for another view with unpublished changes SHALL ask whether to publish, discard or keep editing. Closing the page SHALL ask with the browser's own prompt; the draft SHALL be kept either way.
+
+### Requirement: Last edited
+The full schedule and the large-print display SHALL show when the published events list was last changed and by whom (or "by hand" for a change made outside the edit view). The full schedule SHALL show who is editing and whether there are unpublished changes.
 
 ### Requirement: Limited server input
-The local web server SHALL accept input only to replace the upcoming events list, as JSON from the edit view, and only when editing is enabled in the configuration (default enabled). It SHALL keep copies of the most recent replaced versions of the file (200). Every other write request SHALL be refused.
+The local web server SHALL accept input only from the edit view (the edit lock, the draft, publishing, discarding and marking done), as JSON, from the holder of the edit lock, and only when editing is enabled in the configuration (default enabled). It SHALL keep copies of the most recent replaced versions of the file (200). Every other write request SHALL be refused.
 
 #### Scenario: Write attempt
 - **WHEN** a client sends a POST request to any other address

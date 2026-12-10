@@ -58,7 +58,8 @@ L7,Glider recovery,60,,
 ```
 
 Edit the file whenever the plan changes, by hand or on the web page's edit view
-(`#edit`, below); the predictor picks up a changed file within a few seconds (`plan_check_s`). If an edit makes the file invalid, the last valid version stays in use
+(`#edit`, below, which keeps changes as a draft until you publish them); the
+predictor picks up a changed file within a few seconds (`plan_check_s`). If an edit makes the file invalid, the last valid version stays in use
 and the errors are shown on the web page.
 
 Check a list before relying on it:
@@ -97,13 +98,16 @@ only this cache, so nothing needs the internet at sea.
 
 ### Aboard
 
-Run the predictor and the web server as two long-running services:
+Run one long-running service:
 
 ```sh
 uv run aibol run      # polls sharp-tracker and the event log every 60 s, re-predicts on
-                      # new events, list edits, or every 5 min; writes out/schedule.json
-uv run aibol serve    # read-only web server on port 8080
+                      # new events, list edits, or every 5 min; writes out/schedule.json;
+                      # serves the page and its edit view on port 8080
 ```
+
+`uv run aibol serve` serves a read-only copy of the page from `out/schedule.json`
+(no editing), for example on a second machine that shares the `out` directory.
 
 For a single cycle (for example to test the configuration), use
 `uv run aibol run --once`; it prints the status of every data source.
@@ -116,24 +120,40 @@ Open the page from any machine on the ship network:
   a browser in full-screen mode on this address; it refreshes itself.
 - **Full schedule:** `http://<host>:8080/#schedule` lists every event with start
   and end times in local time and UTC, ranges, data freshness and any warnings.
-- **Edit events:** `http://<host>:8080/#edit` edits the events list, grouped by
-  station visit, with the current prediction beside each row and each visit's
-  arrival time. Drag a station's ⠿ handle to move it with all its events, or an
-  event's handle to reorder it within its station; dropping an event into another
-  station's group changes its station (Alt+↑/↓ does the same from the keyboard,
-  and works on touch screens too). **+ event** adds an event to a station and ✕
-  deletes one. Moves, added and deleted events save at once and ETAs update a few
-  seconds later; typed changes (durations, expected starts, notes, status) wait for
-  **Save**. New rows save once their event is filled in. Done and in-progress
-  events are locked: they can't be moved and nothing can be placed before them.
-  Moving a station next to another visit to the same station merges the two
-  visits, and the page says so. Saving checks the whole list first and shows any
-  errors by row; nothing is written until it is valid. If someone else changed the
-  list since you opened it, your moves are re-applied to their version when
-  possible; otherwise saving is refused and you reload. The newest 200 replaced versions are kept in `plan/backups/`. Anyone on the ship
-  network can edit; set `allow_edits = false` under `[run]` to make the page read-only.
+- **Edit events:** `http://<host>:8080/#edit` edits the events list. The page
+  shows when the published list was last edited and by whom; so do the full
+  schedule and the large-print display's footer.
+  - **Drafts and publishing.** Changes are kept as a draft. The edit view shows
+    predicted starts for the draft at once, with how far each moved (e.g. "+45
+    min"); the large-print display and the full schedule keep showing the published
+    list until you press **Publish**. **Discard changes** drops the draft. The draft
+    is kept on the server, so closing the browser does not lose it: the next person
+    to open the edit view carries on with it, publishes it or discards it.
+  - **Done is immediate.** Marking an event done (or no longer done) is published
+    at once, without waiting for the rest of the draft. Skipping an event is a
+    draft change like any other.
+  - **One editor at a time.** Enter your name; others opening the edit view see
+    who is editing, follow their changes read-only, and can **Take over editing**
+    (the draft stays). A page that stops checking in, such as a closed laptop,
+    loses the lock after 2 minutes (`lock_timeout_s`).
+  - **Leaving.** Switching to the display or full schedule with unpublished changes
+    asks to publish, discard or keep editing. Closing the tab gets the browser's own
+    "leave?" question; the draft stays either way.
+  - **Moving things.** Rows are grouped by station visit, each with its arrival
+    time. Drag a station's ⠿ handle to move it with all its events, or an event's
+    handle to reorder it; dropping an event into another station's group changes
+    its station (Alt+↑/↓ does the same from the keyboard, and dragging works on
+    touch screens). **+ event** adds an event to a station and ✕ deletes one. Done
+    and in-progress events are locked: they can't be moved and nothing can be
+    placed before them. Moving a station next to another visit to the same station
+    merges the two visits, and the page says so.
+  - **Checks.** Errors are shown by row, and a draft with errors can't be published.
+    If the file was edited by hand after the draft started, publishing lists those
+    changes and asks before replacing them. The newest 200 replaced versions are kept
+    in `plan/backups/`. Set `allow_edits = false` under `[run]` to make the page
+    read-only.
 
-To keep both running after logout, use `launchd` (macOS) or `systemd` (Linux).
+To keep it running after logout, use `launchd` (macOS) or `systemd` (Linux).
 A minimal systemd unit:
 
 ```ini
@@ -149,8 +169,6 @@ Restart=always
 [Install]
 WantedBy=multi-user.target
 ```
-
-and the same with `ExecStart=/usr/local/bin/uv run aibol serve` for the web server.
 
 ### After the cruise
 

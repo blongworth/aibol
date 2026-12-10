@@ -94,11 +94,13 @@ The repository starts as an empty uv package (`src/aibol/__init__.py`). Each inp
 ### Run loop and outputs
 - `aibol run` polls position every 60 s and the Elog every 60 s. It re-predicts on a new event or every 5 min.
 - It writes `out/schedule.json` atomically (temporary file then rename) and appends to `out/predictions.parquet`.
-- `aibol serve` serves `web/static` and `out/`. It uses stdlib `http.server`, so it needs no extra dependency, and binds to the LAN interface. Its only input is `GET`/`PUT /api/events`, which reads and replaces the events list for the edit view (`#edit`):
-  - `PUT` takes JSON only, so a plain HTML form on another site cannot send it, and it is refused when `run.allow_edits` is false.
-  - The request carries the SHA-256 of the file it was based on; a different current file gives 409, so concurrent edits are never silently overwritten.
-  - The whole list is validated with the same loader as the predictor before writing; errors give 422 and nothing is written.
-  - The old file is copied to `<plan dir>/backups/` and the new one replaces it atomically.
+- `aibol run` also serves `web/static` and `out/` on a web server thread (stdlib `http.server`, no extra dependency, bound to the LAN interface). One process lets the edit view get predictions for a draft on request (about 0.1 s) from the loop's latest snapshot of sources and models, and keeps the edit lock in memory. `aibol serve` remains as a read-only mirror of `out/schedule.json` with no edit API.
+- Each prediction starts from a snapshot (event log, ship state, duration and transit models). The published list's prediction writes `schedule.json` and the prediction log; a draft's uses the same snapshot and writes nothing.
+- The edit view's input (`/api/...`, see `web/serve.py`) takes JSON only, so a plain HTML form on another site cannot send it, needs the edit lock's token, and is refused when `run.allow_edits` is false. Only the lock release accepts `text/plain`, because `navigator.sendBeacon` sends it when the page closes.
+  - `plan/store.py` keeps the published file, the draft (`<plan>.draft.json`, with the published version and rows it started from), and who published last (`<plan>.published.json`).
+  - Publishing validates with the same loader as the predictor (422 on errors), refuses with 409 and a list of changes if the file was edited by hand since the draft started, copies the old file to `<plan dir>/backups/` and replaces it atomically, then re-predicts at once.
+  - Marking a row done writes the published file directly, and the draft; when the draft started from the old file, its base moves with the change so publishing does not see a conflict.
+  - `web/lock.py`: one holder at a time, renewed every 20 s by the page, expiring after `run.lock_timeout_s`; anyone may take over after confirming.
 - The page is plain HTML and JS with no framework or CDN. It polls `schedule.json` every 60 s and uses a set display time zone (default America/New_York).
 - One page, two views chosen by the URL hash: `#display` (large print, the default) and `#schedule` (full table). Both render from the same `schedule.json`, so they never disagree.
 - The display view sizes text with viewport units (`clamp()` on `vh`/`vw`) so the same page reads from about 6 ft on a wall screen and still fits a laptop. It uses a high-contrast dark theme. Each row is one station visit: station, local arrival time, time until arrival, the range, and the events planned there with their start times. The status line and stale warnings use the same large type.
@@ -127,8 +129,8 @@ This is a new system, so there is nothing to migrate.
 
 To deploy:
 1. Before sailing, run `uv sync` and `aibol build-history`, write the events list, and check it with `aibol check-plan`.
-2. Aboard, run `aibol run` and `aibol serve` (for example under `launchd` or `systemd`).
-3. To roll back, stop the services; nothing else depends on them.
+2. Aboard, run `aibol run` (for example under `launchd` or `systemd`); it also serves the page.
+3. To roll back, stop the service; nothing else depends on it.
 
 ## Open Questions
 
