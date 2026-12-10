@@ -81,6 +81,7 @@ class Run(_Section):
     host: str = "0.0.0.0"
     port: int = Field(8080, ge=1, le=65535)
     allow_edits: bool = True  # the #edit page may replace the events list
+    lock_timeout_s: float = Field(120.0, ge=30)  # an edit lock not renewed this long expires
 
 
 class Config(_Section):

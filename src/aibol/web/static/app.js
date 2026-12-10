@@ -7,7 +7,9 @@
 
 const DATA_URL = "schedule.json";
 let data = null;
+let editing = null; // from api/editing: who is editing now (null on a read-only server)
 let lastFetchError = null;
+let currentView = null;
 
 // ---------- helpers ----------
 
@@ -79,6 +81,13 @@ function until(t, now = new Date()) {
   const h = Math.floor(min / 60), m = min % 60;
   if (h >= 24) return `in ${Math.floor(h / 24)} d ${h % 24} h`;
   return m ? `in ${h} h ${m} min` : `in ${h} h`;
+}
+
+// "14:20 by Ann" / "14:20 (by hand)": when the published events list last changed.
+function lastEdit() {
+  const p = (data && data.plan) || {};
+  if (!p.edited_at) return "";
+  return `${local(d(p.edited_at), true, true)} ${p.edited_by ? `by ${p.edited_by}` : "(by hand)"}`;
 }
 
 function ago(seconds) {
@@ -205,7 +214,8 @@ function renderDisplay() {
     list.appendChild(li);
   }
   sizeDisplay(n);
-  foot.textContent = `Updated ${local(d(data.generated_at), true, true)} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n} station${n === 1 ? "" : "s"}`;
+  const edited = lastEdit();
+  foot.textContent = `Updated ${local(d(data.generated_at), true, true)}${edited ? ` · list edited ${edited}` : ""} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n} station${n === 1 ? "" : "s"}`;
 }
 
 // Font sizes follow the row height so N rows always fit the screen.
@@ -245,7 +255,13 @@ function renderSchedule() {
     ["Position", pos],
     ["Speed", ship.sog_smoothed_kn != null ? `${ship.sog_smoothed_kn.toFixed(1)} kn (30 min mean)` : "unknown"],
     ["Schedule made", `${local(d(data.generated_at), true, true)} (${utc(d(data.generated_at), true)})`],
+    ["Events list edited", lastEdit() || "unknown"],
   ];
+  if (editing && (editing.lock || editing.draft)) {
+    const who = editing.lock ? editing.lock.name || editing.lock.addr : editing.draft.by || "someone";
+    const since = editing.draft ? `, unpublished changes since ${local(d(editing.draft.since), true, true)}` : "";
+    fields.push(["Being edited", `${editing.lock ? `${who} now` : `by ${who}, not open`}${since}`]);
+  }
   document.getElementById("s-ship").innerHTML = fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
 
   const names = { ship: "Ship position", elog: "Event log", plan: "Events list", history: "Past cruises" };
@@ -299,8 +315,23 @@ function render() {
   document.getElementById("edit").hidden = view !== "edit";
   if (view === "display") renderDisplay();
   else if (view === "schedule") renderSchedule();
-  else if (ed === null && !edLoadError) loadEvents();
   else renderEdit(false);
+}
+
+// Switching views. Leaving the edit view with unpublished changes asks first (edit.js).
+function route() {
+  const view = parseHash().view;
+  if (currentView === "edit" && view !== "edit" && !edCanLeave(location.hash || "#")) {
+    history.replaceState(null, "", "#edit"); // stay until the dialog is answered
+    return;
+  }
+  const entering = view === "edit" && currentView !== "edit";
+  currentView = view;
+  if (entering) {
+    edLoadError = null;
+    edEnter();
+  }
+  render();
 }
 
 async function load() {
@@ -312,10 +343,21 @@ async function load() {
   } catch (err) {
     lastFetchError = err.message || String(err);
   }
+  try {
+    const r = await fetch("api/editing", { cache: "no-store" });
+    editing = r.ok ? await r.json() : null;
+  } catch {
+    editing = null;
+  }
   render();
 }
 
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", route);
+window.addEventListener("pageshow", (ev) => {
+  // Back from the browser's page cache: the lock was given up when the page was hidden.
+  if (ev.persisted && currentView === "edit") edEnter();
+});
+route();
 window.addEventListener("resize", () => parseHash().view === "display" && renderDisplay());
 load();
 setInterval(load, 60000); // new data

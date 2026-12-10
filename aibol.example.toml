@@ -35,3 +35,4 @@ plan_check_s = 2          # re-predict this many seconds after the events list i
 host = "0.0.0.0"          # serve on the ship network
 port = 8080
 allow_edits = true        # false: the #edit page is read-only
+lock_timeout_s = 120      # an editor's lock expires this long after their page stops renewing it

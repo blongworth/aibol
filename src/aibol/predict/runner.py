@@ -1,25 +1,51 @@
-"""The run loop: poll sources, re-predict on new data or on a timer, write outputs."""
+"""The run loop: poll sources, re-predict on new data or on a timer, write outputs.
+
+Each prediction starts from a `Snapshot` of the sources and models. The published
+events list's prediction is written to schedule.json and the prediction log; a
+draft from the edit view is predicted from the same snapshot (`predict_draft`), so
+the two differ only by the edits, and is neither written nor logged.
+"""
 
 from __future__ import annotations
 
+import threading
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from aibol.config import Config
 from aibol.events.normalize import Normalizer
-from aibol.events.visits import CruiseLog, current_status, process_cruise, transit_legs
+from aibol.events.visits import (
+    CruiseLog,
+    CurrentStatus,
+    current_status,
+    process_cruise,
+    transit_legs,
+)
 from aibol.history import load_history
 from aibol.model.durations import DurationModel
 from aibol.model.transit import TransitModel
 from aibol.plan.load import PlanWatcher, apply_status
+from aibol.plan.models import Plan
+from aibol.plan.store import PlanStore
 from aibol.predict.record import append_predictions
 from aibol.predict.schedule import ScheduleInputs, SourceInfo, build_schedule, iso, write_schedule
 from aibol.predict.simulate import StartState, simulate
 from aibol.sources.elog import EventSource, make_event_source
 from aibol.sources.nes_api import HistoryCache
-from aibol.sources.ship import ShipClient, ShipMonitor
+from aibol.sources.ship import ShipClient, ShipMonitor, ShipState
 from aibol.sources.stations import StationTable
+
+
+@dataclass
+class Snapshot:
+    now: datetime
+    log: CruiseLog
+    current: CurrentStatus
+    durations: DurationModel
+    transit: TransitModel
+    ship: ShipState  # position and speed the prediction starts from
 
 
 def _say(msg: str) -> None:
@@ -79,8 +105,14 @@ class Runner:
         self.plan = PlanWatcher(
             cfg.paths.plan, self.stations, self.names, th.coord_conflict_nm, cfg.display.timezone
         )
+        self.store = PlanStore(
+            cfg.paths.plan, self.stations, self.names, cfg.display.timezone, th.coord_conflict_nm
+        )
         self.last_predict: datetime | None = None
         self.schedule: dict | None = None
+        self.snap: Snapshot | None = None
+        # Predictions run on the loop's thread and on web server threads (drafts, publishing).
+        self._mx = threading.RLock()
 
     # -- one cycle -----------------------------------------------------------
 
@@ -88,7 +120,8 @@ class Runner:
         """Read all sources. True when there is a new event or a changed plan."""
         self.ship.poll(now)
         new_events = self.events.poll() if self.events is not None else 0
-        plan_changed = self.plan.check()
+        with self._mx:
+            plan_changed = self.plan.check()
         return bool(new_events) or plan_changed
 
     def step(self, now: datetime | None = None) -> bool:
@@ -104,13 +137,13 @@ class Runner:
             return True
         return False
 
-    def predict(self, now: datetime) -> dict:
+    def snapshot(self, now: datetime) -> Snapshot:
+        """The event log, ship status and models as of now, shared by published and draft."""
         cfg, th = self.cfg, self.cfg.thresholds
         ship = self.ship.state
         evs = self.events.events if self.events is not None else []
         log = process_cruise(evs, self.names, self.stations, ship.track, th.station_radius_nm)
         cur = current_status(log, self.stations, ship.lat, ship.lon, th.station_radius_nm)
-        plan = self.plan.plan
         durations = DurationModel(
             self.hist_acts,
             log.activities,
@@ -129,6 +162,12 @@ class Runner:
             th.stopped_kn,
             th.max_speed_kn,
         )
+        return Snapshot(now, log, cur, durations, transit, ship)
+
+    def _schedule(self, plan: Plan | None, plan_errors: list[str], snap: Snapshot) -> dict:
+        cfg, th = self.cfg, self.cfg.thresholds
+        now, log, cur, ship = snap.now, snap.log, snap.current, snap.ship
+        durations, transit = snap.durations, snap.transit
         pred = []
         if plan is not None:
             apply_status(plan, log)
@@ -152,7 +191,7 @@ class Runner:
                 timezone=cfg.display.timezone,
                 round_min=cfg.display.round_min,
                 plan=plan,
-                plan_errors=self.plan.errors,
+                plan_errors=plan_errors,
                 events=pred,
                 sources=self._sources(now),
                 ship=self._ship_dict(),
@@ -170,11 +209,25 @@ class Runner:
                 },
             )
         )
-        out = Path(cfg.paths.out)
-        write_schedule(out / "schedule.json", schedule)
-        append_predictions(out / "predictions.parquet", schedule)
-        self.last_predict, self.schedule = now, schedule
+        schedule["plan"] |= self.store.edit_info()
         return schedule
+
+    def predict(self, now: datetime) -> dict:
+        """Predict the published list; write schedule.json and log the prediction."""
+        with self._mx:
+            snap = self.snapshot(now)
+            schedule = self._schedule(self.plan.plan, self.plan.errors, snap)
+            out = Path(self.cfg.paths.out)
+            write_schedule(out / "schedule.json", schedule)
+            append_predictions(out / "predictions.parquet", schedule)
+            self.last_predict, self.schedule, self.snap = now, schedule, snap
+            return schedule
+
+    def predict_draft(self, plan: Plan) -> dict:
+        """Predict a draft list from the latest snapshot. Nothing is written or logged."""
+        with self._mx:
+            snap = self.snap or self.snapshot(datetime.now(UTC))
+            return self._schedule(plan, [], snap)
 
     # -- helpers ---------------------------------------------------------------
 
@@ -254,10 +307,11 @@ class Runner:
 
     def check_plan(self, now: datetime | None = None) -> bool:
         """Re-predict at once if the events list changed. The ship and event log are not polled."""
-        if not self.plan.check():
-            return False
-        self.predict(now or datetime.now(UTC))
-        return True
+        with self._mx:
+            if not self.plan.check():
+                return False
+            self.predict(now or datetime.now(UTC))
+            return True
 
     def _report(self) -> None:
         n = len([e for e in self.schedule["events"] if e["state"] != "done"])

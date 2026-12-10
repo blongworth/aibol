@@ -258,3 +258,18 @@ body.ed-nodrop, body.ed-nodrop .ed-grip { cursor: not-allowed; }
 .ed-ghost.bad { border-color: #a4161a; }
 .ed-ghost.bad i { color: #a4161a; }
 
+.e-lock, .e-draft { max-width: 100ch; margin: 8px 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+.e-lock { background: #fdf1e0; border: 1px solid #e0a64b; }
+.e-lock button { margin-left: 8px; }
+.e-draft { background: #eef4fb; border: 1px solid #9bb8dc; }
+.e-name { font-size: 14px; color: var(--s-muted); margin-left: 8px; }
+.e-name input { font: inherit; width: 12em; padding: 4px 6px; border: 1px solid var(--s-rule); border-radius: 4px; }
+.e-table .ed-delta {
+  display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px;
+  background: #e8eef7; color: #1f4f8f; font-weight: 600; font-size: 12px;
+}
+.e-errors p { margin: 4px 0 10px; color: #a4161a; }
+.e-leave { max-width: 32em; border: 1px solid var(--s-rule); border-radius: 8px; padding: 16px 20px; }
+.e-leave::backdrop { background: rgba(0, 0, 0, 0.35); }
+.e-leave h2 { font-size: 18px; margin: 0 0 8px; }
+.e-leave p { margin: 0 0 8px; color: var(--s-muted); }

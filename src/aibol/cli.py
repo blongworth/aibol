@@ -73,8 +73,21 @@ def cmd_check_plan(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def _urls(cfg: Config, edits: str) -> None:
+    host = "localhost" if cfg.run.host in ("0.0.0.0", "") else cfg.run.host
+    print(f"Serving the schedule at http://{host}:{cfg.run.port}/ ({edits})")
+    print(f"  wall screen:   http://{host}:{cfg.run.port}/#display")
+    print(f"  full schedule: http://{host}:{cfg.run.port}/#schedule")
+    print(f"  edit events:   http://{host}:{cfg.run.port}/#edit")
+
+
 def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
+    import threading
+
     from aibol.predict.runner import Runner
+    from aibol.web.editor import EditApi
+    from aibol.web.lock import EditLock
+    from aibol.web.serve import make_server
 
     runner = Runner(cfg)
     if args.once:
@@ -85,7 +98,23 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
         for k, v in sched["sources"].items():
             print(f"  {k}: {v['status']}" + (f" ({v['detail']})" if v["detail"] else ""))
         return 0
-    runner.loop()
+    api = EditApi(
+        runner.store,
+        EditLock(cfg.run.lock_timeout_s),
+        runner.predict_draft,
+        runner.check_plan,
+        cfg.run.allow_edits,
+        (cfg.model.manual_full_h, cfg.model.manual_zero_h),
+    )
+    srv = make_server(cfg.run.host, cfg.run.port, cfg.paths.out, api)
+    threading.Thread(target=srv.serve_forever, name="web", daemon=True).start()
+    _urls(cfg, f"editing {cfg.paths.plan}" if cfg.run.allow_edits else "editing turned off")
+    try:
+        runner.loop()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.shutdown()
     return 0
 
 
@@ -110,26 +139,11 @@ def cmd_accuracy(cfg: Config, args: argparse.Namespace) -> int:
 
 
 def cmd_serve(cfg: Config, args: argparse.Namespace) -> int:
-    from aibol.web.editor import EventsEditor
+    """A read-only mirror of out/schedule.json (`aibol run` serves the page itself)."""
     from aibol.web.serve import make_server
 
-    stations, names = _stations_and_names(cfg)
-    editor = EventsEditor(
-        cfg.paths.plan,
-        stations,
-        names,
-        cfg.display.timezone,
-        cfg.thresholds.coord_conflict_nm,
-        cfg.run.allow_edits,
-        (cfg.model.manual_full_h, cfg.model.manual_zero_h),
-    )
-    srv = make_server(cfg.run.host, cfg.run.port, cfg.paths.out, editor)
-    host = "localhost" if cfg.run.host in ("0.0.0.0", "") else cfg.run.host
-    edits = f"editing {cfg.paths.plan}" if cfg.run.allow_edits else "editing turned off"
-    print(f"Serving the schedule at http://{host}:{cfg.run.port}/ ({edits})")
-    print(f"  wall screen:   http://{host}:{cfg.run.port}/#display")
-    print(f"  full schedule: http://{host}:{cfg.run.port}/#schedule")
-    print(f"  edit events:   http://{host}:{cfg.run.port}/#edit")
+    srv = make_server(cfg.run.host, cfg.run.port, cfg.paths.out)
+    _urls(cfg, "read-only: no editing; `aibol run` serves the editable page")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -200,13 +214,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_build_history)
 
     p = sub.add_parser(
-        "run", help="poll the data sources and keep the predicted schedule up to date"
+        "run",
+        help="poll the data sources, keep the predicted schedule up to date, and serve the "
+        "schedule web page and its edit view",
     )
     p.add_argument("--once", action="store_true", help="make one schedule and exit")
     p.set_defaults(func=cmd_run)
 
     p = sub.add_parser(
-        "serve", help="serve the schedule web page and its edit view on the local network"
+        "serve", help="serve a read-only copy of the schedule page (from out/schedule.json)"
     )
     p.set_defaults(func=cmd_serve)
 

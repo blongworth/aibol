@@ -61,11 +61,25 @@ def load_plan(
         text = path.read_text(encoding="utf-8-sig")
     except OSError as e:
         raise PlanError([f"cannot read {path}: {e}"]) from e
+    plan = parse_plan(text, stations, normalizer, conflict_nm, tz, path.name)
+    plan.path, plan.mtime = path, path.stat().st_mtime
+    return plan
+
+
+def parse_plan(
+    text: str,
+    stations: StationTable,
+    normalizer: Normalizer,
+    conflict_nm: float = 2.0,
+    tz: str = "UTC",
+    name: str = "events list",
+) -> Plan:
+    """Validate events list CSV text (a file, or a draft from the edit view)."""
     reader = csv.DictReader(text.splitlines())
     headers = [h.strip().lower() for h in (reader.fieldnames or [])]
     missing = [h for h in REQUIRED if h not in headers]
     if missing:
-        raise PlanError([f"{path.name}: missing column(s) {', '.join(missing)}"])
+        raise PlanError([f"{name}: missing column(s) {', '.join(missing)}"])
     unknown = [h for h in headers if h and h not in REQUIRED + OPTIONAL]
 
     errors: list[str] = []
@@ -149,7 +163,7 @@ def load_plan(
         )
     if errors:
         raise PlanError(errors)
-    plan = Plan(rows, path, path.stat().st_mtime, warnings)
+    plan = Plan(rows, None, None, warnings)
     apply_status(plan, None)
     return plan
 

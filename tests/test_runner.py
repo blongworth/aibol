@@ -128,3 +128,31 @@ def test_plan_edit_repredicts_without_polling_sources(tmp_path):
     ev = {e["id"]: e for e in data["events"] if e["kind"] == "activity"}
     assert ev["d"]["station"] == "L5" and ev["d"]["row"] == 3
     assert ev["c"]["station"] == "L6" and ev["c"]["start"] > ev["d"]["start"]
+
+
+def test_draft_predicted_from_same_snapshot_and_not_written(tmp_path):
+    runner, _ = setup(tmp_path)
+    runner.step(T0)
+    out = tmp_path / "out"
+    before = (out / "schedule.json").read_text(), (out / "predictions.parquet").stat().st_size
+    rows = [
+        {"id": "a", "station": "L4", "event": "CTD"},
+        {"id": "b", "station": "L4", "event": "Bongo"},
+        {"id": "c", "station": "L6", "event": "CTD"},  # L5 dropped, L6 added
+    ]
+    plan, errors = runner.store.check(rows)
+    assert not errors
+    draft = runner.predict_draft(plan)
+    assert draft["generated_at"] == "2025-01-26T12:00:00Z"  # the published snapshot's time
+    acts = {e["id"]: e for e in draft["events"] if e["kind"] == "activity"}
+    assert acts["a"]["state"] == "done" and acts["b"]["state"] == "in_progress"  # same event log
+    assert acts["c"]["station"] == "L6"
+    after = (out / "schedule.json").read_text(), (out / "predictions.parquet").stat().st_size
+    assert after == before
+
+
+def test_schedule_has_last_edit(tmp_path):
+    runner, _ = setup(tmp_path)
+    runner.step(T0)
+    plan = json.loads((tmp_path / "out" / "schedule.json").read_text())["plan"]
+    assert plan["edited_at"] and plan["edited_by"] is None  # written by hand (the test)

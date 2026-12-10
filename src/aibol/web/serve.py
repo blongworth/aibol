@@ -1,10 +1,22 @@
-"""Web server for the schedule page and schedule.json.
+"""Web server for the schedule page, schedule.json and the edit view's API.
 
-Only the page's own files, schedule.json and /api/events can be fetched (no
-directory listings). The one input is `PUT /api/events`, which replaces the
-upcoming events list from the edit view (see `editor.py`). It takes JSON only,
-so a plain HTML form on another site cannot send it, and it is refused when
-editing is off. Every other write is refused with 405.
+Only the page's own files, schedule.json and the API addresses below can be
+fetched (no directory listings). The API exists only when the server runs inside
+`aibol run` (`api` given); `aibol serve` is a read-only mirror of schedule.json.
+
+    GET  /api/events         published list, draft, lock holder (edit view)
+    GET  /api/editing        who is editing and when the list was last edited
+    GET  /api/draft          predictions for the draft
+    POST /api/lock           take the edit lock (or take over with force)
+    POST /api/lock/renew     keep it
+    POST /api/lock/release   give it up (also sent by the browser when the page closes)
+    PUT  /api/draft          replace the draft; returns its predictions
+    POST /api/draft/discard  drop the draft
+    POST /api/publish        make the draft the published list
+    POST /api/status         mark a row done or not done at once
+
+Changes take JSON only, so a plain HTML form on another site cannot send them,
+and need the edit lock's token. Every other write is refused with 405.
 """
 
 from __future__ import annotations
@@ -18,26 +30,40 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import urlparse
 
-from aibol.web.editor import EditError, EventsEditor
+from aibol.web.editor import EditApi, EditError
 
-STATIC_FILES = ("index.html", "app.js", "edit.js", "style.css")
-EVENTS_API = "/api/events"
+STATIC_FILES = ("index.html", "app.js", "edit.js", "edit-drag.js", "style.css")
 MAX_BODY = 1_000_000
+
+GET_ROUTES = {"/api/events": "state", "/api/editing": "editing", "/api/draft": "draft_predictions"}
+WRITE_ROUTES = {
+    ("POST", "/api/lock"): "take_lock",
+    ("POST", "/api/lock/renew"): "renew",
+    ("POST", "/api/lock/release"): "release",
+    ("PUT", "/api/draft"): "save_draft",
+    ("POST", "/api/draft/discard"): "discard",
+    ("POST", "/api/publish"): "publish",
+    ("POST", "/api/status"): "set_status",
+}
+# navigator.sendBeacon (used when the page closes) can only send text/plain.
+BEACON_OK = {"/api/lock/release"}
 
 
 class ScheduleHandler(BaseHTTPRequestHandler):
     server_version = "aibol"
 
-    def __init__(
-        self, *args, out_dir: Path, static_dir: Path, editor: EventsEditor | None, **kwargs
-    ):
+    def __init__(self, *args, out_dir: Path, static_dir: Path, api: EditApi | None, **kwargs):
         self.out_dir = out_dir
         self.static_dir = static_dir
-        self.editor = editor
+        self.api = api
         super().__init__(*args, **kwargs)
 
+    @property
+    def route(self) -> str:
+        return urlparse(self.path).path
+
     def _resolve(self) -> tuple[Path | None, str]:
-        path = urlparse(self.path).path
+        path = self.route
         name = "index.html" if path in ("/", "") else path.lstrip("/")
         if name == "schedule.json":
             return self.out_dir / "schedule.json", "no-store"
@@ -72,27 +98,30 @@ class ScheduleHandler(BaseHTTPRequestHandler):
         if not head_only:
             self.wfile.write(body)
 
-    def _is_api(self) -> bool:
-        return self.editor is not None and urlparse(self.path).path == EVENTS_API
+    def _get(self, head_only: bool) -> None:
+        method = GET_ROUTES.get(self.route) if self.api is not None else None
+        if method is None:
+            self._send(head_only)
+            return
+        try:
+            self._json(HTTPStatus.OK, getattr(self.api, method)(), head_only)
+        except EditError as e:
+            self._json(e.status, e.body(), head_only)
 
     def do_GET(self) -> None:
-        if self._is_api():
-            self._json(HTTPStatus.OK, self.editor.read())
-        else:
-            self._send(head_only=False)
+        self._get(head_only=False)
 
     def do_HEAD(self) -> None:
-        if self._is_api():
-            self._json(HTTPStatus.OK, self.editor.read(), head_only=True)
-        else:
-            self._send(head_only=True)
+        self._get(head_only=True)
 
-    def do_PUT(self) -> None:
-        if not self._is_api():
+    def _write(self) -> None:
+        method = WRITE_ROUTES.get((self.command, self.route)) if self.api is not None else None
+        if method is None:
             self._refuse()
             return
         ctype = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
-        if ctype != "application/json":
+        allowed = {"application/json"} | ({"text/plain"} if self.route in BEACON_OK else set())
+        if ctype not in allowed:
             self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "send application/json"})
             return
         try:
@@ -110,17 +139,23 @@ class ScheduleHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.BAD_REQUEST, {"error": "request body is not a JSON object"})
             return
         try:
-            self._json(HTTPStatus.OK, self.editor.save(body))
+            if method == "take_lock":
+                result = self.api.take_lock(body, self.client_address[0])
+            else:
+                result = getattr(self.api, method)(body)
+            self._json(HTTPStatus.OK, result)
         except EditError as e:
-            self._json(e.status, {"error": e.message, "errors": e.errors})
+            self._json(e.status, e.body())
+
+    do_POST = do_PUT = _write
 
     def _refuse(self) -> None:
         self.send_response(HTTPStatus.METHOD_NOT_ALLOWED)
-        self.send_header("Allow", "GET, HEAD, PUT" if self._is_api() else "GET, HEAD")
+        self.send_header("Allow", "GET, HEAD")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    do_POST = do_DELETE = do_PATCH = do_OPTIONS = _refuse
+    do_DELETE = do_PATCH = do_OPTIONS = _refuse
 
     def log_message(self, format: str, *args) -> None:
         pass  # quiet; the run loop does the logging
@@ -131,9 +166,7 @@ def static_dir() -> Path:
 
 
 def make_server(
-    host: str, port: int, out_dir: Path, editor: EventsEditor | None = None
+    host: str, port: int, out_dir: Path, api: EditApi | None = None
 ) -> ThreadingHTTPServer:
-    handler = partial(
-        ScheduleHandler, out_dir=Path(out_dir), static_dir=static_dir(), editor=editor
-    )
+    handler = partial(ScheduleHandler, out_dir=Path(out_dir), static_dir=static_dir(), api=api)
     return ThreadingHTTPServer((host, port), handler)
