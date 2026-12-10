@@ -6,8 +6,11 @@ The edit view sends the whole list as JSON. Before anything is written:
   concurrent edit by another user or by hand is never silently overwritten;
 - the new list must pass the same validation the predictor uses.
 
-The replaced file is kept in `<plan dir>/backups/`, and the new one replaces it
-in one step, so the predictor never reads a partial file.
+Every saved row gets a stable `id` (kept when it has one), so predictions and
+accuracy records follow a row when the list is reordered.
+
+The replaced file is kept in `<plan dir>/backups/` (the newest `MAX_BACKUPS`), and
+the new one replaces it in one step, so the predictor never reads a partial file.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import csv
 import hashlib
 import io
 import os
+import secrets
 import shutil
 import tempfile
 import threading
@@ -29,6 +33,7 @@ from aibol.plan.models import PlanError
 from aibol.sources.stations import StationTable
 
 COLUMNS = (
+    "id",
     "station",
     "event",
     "latitude",
@@ -39,6 +44,7 @@ COLUMNS = (
     "notes",
 )
 MAX_ROWS = 2000
+MAX_BACKUPS = 200
 
 
 class EditError(Exception):
@@ -51,6 +57,28 @@ class EditError(Exception):
 
 def _version(data: bytes | None) -> str | None:
     return None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def _new_id(taken: set[str]) -> str:
+    while True:
+        uid = "e" + secrets.token_hex(3)
+        if uid not in taken:
+            return uid
+
+
+def _assign_ids(rows: list[dict]) -> None:
+    """Give every row without an id a new one, in place."""
+    taken = {_cell(r.get("id")) for r in rows} - {""}
+    for r in rows:
+        if not _cell(r.get("id")):
+            r["id"] = _new_id(taken)
+            taken.add(r["id"])
+
+
+def _prune(backups: Path, stem: str, keep: int) -> None:
+    old = sorted(backups.glob(f"{stem}-*.csv"))
+    for f in old[: max(0, len(old) - keep)]:
+        f.unlink(missing_ok=True)
 
 
 def _cell(v) -> str:
@@ -146,7 +174,8 @@ class EventsEditor:
             raise EditError(400, "expected {version, rows: [...]}")
         if len(rows) > MAX_ROWS:
             raise EditError(400, f"more than {MAX_ROWS} rows")
-        rows = [r for r in rows if any(_cell(r.get(c)) for c in COLUMNS)]
+        rows = [r for r in rows if any(_cell(r.get(c)) for c in COLUMNS if c != "id")]
+        _assign_ids(rows)
         text = self._csv(rows)
         with self._lock:
             current = self._bytes()
@@ -170,10 +199,17 @@ class EventsEditor:
                 if current is not None:
                     backups = self.path.parent / "backups"
                     backups.mkdir(exist_ok=True)
-                    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+                    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")  # several saves a second
                     shutil.copy2(self.path, backups / f"{self.path.stem}-{stamp}.csv")
+                    _prune(backups, self.path.stem, MAX_BACKUPS)
                 os.chmod(tmp, 0o644)
                 os.replace(tmp, self.path)
             finally:
                 Path(tmp).unlink(missing_ok=True)
-        return {"version": _version(text.encode()), "rows": len(rows)}
+        mtime = self.path.stat().st_mtime
+        return {
+            "version": _version(text.encode()),
+            "modified": datetime.fromtimestamp(mtime, UTC).isoformat(),
+            "rows": len(rows),
+            "ids": [_cell(r["id"]) for r in rows],
+        }

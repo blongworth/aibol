@@ -90,12 +90,31 @@ The page and everything it needs SHALL be served from the local server, with no 
 ### Requirement: Edit view
 The page SHALL have an edit view (`#edit`), linked from the schedule view, where users can change the upcoming events list: add, delete and reorder rows, and set each row's station, event, status, planned duration, expected start, position and notes. The view SHALL show each row's current predicted start beside the expected start, take times in the display time zone, and suggest known station and event names.
 
+### Requirement: Drag and drop
+The edit view SHALL group rows into station visits and let users move a whole visit, or one event within or between visits, by dragging a handle with mouse, touch or pen, and by keyboard. Moving an event into another visit SHALL change its station to that visit's. Rows that are done or in progress SHALL NOT move, and nothing SHALL be placed before them. When a move merges or splits visits to the same station, the view SHALL say so. Each visit SHALL show its predicted arrival.
+
+#### Scenario: Move a station
+- **WHEN** a user drags L5 (CTD, IKMT) above L4
+- **THEN** both L5 rows are saved before the L4 rows, and the predicted starts beside them update within a few seconds
+
+#### Scenario: Move into another station
+- **WHEN** a user drags the Bongo of L2 into the L4 group
+- **THEN** that row's station becomes L4
+
+#### Scenario: Locked rows
+- **WHEN** a user drags an event above a row the event log shows as done
+- **THEN** the drop is refused and nothing changes
+
 #### Scenario: Set an expected start
 - **WHEN** a user enters 22:00 tomorrow as the expected start of the IKMT at L5 and saves
 - **THEN** the events list file has that time in its `expected_start` column, and the next schedule labels that IKMT "manual"
 
 ### Requirement: Saving edits
-Saving SHALL validate the whole list and write it to the events list file, so the predictor picks it up on its next cycle.
+Saving SHALL validate the whole list and write it to the events list file, so the predictor picks it up within a few seconds. Moves, added and deleted rows SHALL be saved at once when every row has a station and an event; other changes SHALL be saved when the user saves. Saving SHALL give every row without an id a new unique id. After a save the view SHALL refresh the predictions until they reflect the saved list.
+
+#### Scenario: New row
+- **WHEN** a user adds an event to a station
+- **THEN** it is saved once its event is filled in, not before
 
 #### Scenario: Invalid edit
 - **WHEN** a user saves a row with a station that is not in the station list and no position
@@ -103,10 +122,10 @@ Saving SHALL validate the whole list and write it to the events list file, so th
 
 #### Scenario: File changed meanwhile
 - **WHEN** the events list file changed after the edit view loaded it (another user, or a hand edit)
-- **THEN** saving is refused with a message to reload, and nothing is overwritten
+- **THEN** the view re-applies its unsaved moves, additions and deletions to the new version and saves that, or, when they no longer apply or there are typed changes, saving is refused with a message to reload, and nothing is overwritten
 
 ### Requirement: Limited server input
-The local web server SHALL accept input only to replace the upcoming events list, as JSON from the edit view, and only when editing is enabled in the configuration (default enabled). It SHALL keep a copy of each replaced version of the file. Every other write request SHALL be refused.
+The local web server SHALL accept input only to replace the upcoming events list, as JSON from the edit view, and only when editing is enabled in the configuration (default enabled). It SHALL keep copies of the most recent replaced versions of the file (200). Every other write request SHALL be refused.
 
 #### Scenario: Write attempt
 - **WHEN** a client sends a POST request to any other address

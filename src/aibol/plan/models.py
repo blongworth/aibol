@@ -27,10 +27,11 @@ class PlanRow:
     state: RowState = "pending"
     actual_start: datetime | None = None
     actual_end: datetime | None = None
+    uid: str = ""  # stable id from the file's `id` column; empty: `r<row>`
 
     @property
     def id(self) -> str:
-        return f"r{self.row}"
+        return self.uid or f"r{self.row}"
 
 
 @dataclass

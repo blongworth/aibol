@@ -150,6 +150,7 @@ class Runner:
                 cruise=cfg.cruise,
                 display_count=cfg.display.display_count,
                 timezone=cfg.display.timezone,
+                round_min=cfg.display.round_min,
                 plan=plan,
                 plan_errors=self.plan.errors,
                 events=pred,
@@ -251,13 +252,32 @@ class Runner:
             },
         }
 
+    def check_plan(self, now: datetime | None = None) -> bool:
+        """Re-predict at once if the events list changed. The ship and event log are not polled."""
+        if not self.plan.check():
+            return False
+        self.predict(now or datetime.now(UTC))
+        return True
+
+    def _report(self) -> None:
+        n = len([e for e in self.schedule["events"] if e["state"] != "done"])
+        self.say(f"{self.schedule['generated_at']}: schedule with {n} upcoming events")
+
     def loop(self) -> None:  # pragma: no cover - long-running
         self.say(f"aibol run: writing {Path(self.cfg.paths.out) / 'schedule.json'}")
+        run = self.cfg.run
         while True:
             try:
                 if self.step():
-                    n = len([e for e in self.schedule["events"] if e["state"] != "done"])
-                    self.say(f"{self.schedule['generated_at']}: schedule with {n} upcoming events")
+                    self._report()
             except Exception as e:  # keep running; the page shows the schedule age
                 self.say(f"prediction failed: {e!r}")
-            time.sleep(self.cfg.run.poll_s)
+            # Between full polls, watch only the events list so edits show up within seconds.
+            deadline = time.monotonic() + run.poll_s
+            while (left := deadline - time.monotonic()) > 0:
+                time.sleep(min(run.plan_check_s, left))
+                try:
+                    if self.check_plan():
+                        self._report()
+                except Exception as e:
+                    self.say(f"prediction failed: {e!r}")

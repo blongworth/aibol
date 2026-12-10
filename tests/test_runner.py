@@ -19,8 +19,10 @@ class FakeShip:
 
     def __init__(self):
         self.state = ShipState("unavailable")
+        self.polls = 0
 
     def poll(self, now):
+        self.polls += 1
         fixes = [Fix(now - timedelta(minutes=m), L4.lat, L4.lon, 0.2) for m in range(30, -1, -1)]
         self.state = ShipState("fresh", now, L4.lat, L4.lon, 0.0, 0.2, 0.2, 0.0, track=Track(fixes))
         return self.state
@@ -101,3 +103,28 @@ def test_invalid_plan_edit_is_reported_and_old_list_kept(tmp_path):
     ]
     assert data["sources"]["plan"]["status"] == "invalid"
     assert any(e["station"] == "L5" for e in data["events"])  # previous list still used
+
+
+def test_plan_edit_repredicts_without_polling_sources(tmp_path):
+    runner, _ = setup(tmp_path)
+    runner.step(T0)
+    polls = runner.ship.polls
+    assert not runner.check_plan(T0 + timedelta(seconds=2))  # unchanged
+    p = tmp_path / "events.csv"
+    p.write_text("id,station,event\na,L4,CTD\nb,L4,Bongo\nc,L6,CTD\nd,L5,CTD\n")
+    bump(p)
+    assert runner.check_plan(T0 + timedelta(seconds=4))
+    assert runner.ship.polls == polls
+    data = json.loads((tmp_path / "out" / "schedule.json").read_text())
+    assert data["generated_at"] == "2025-01-26T12:00:04Z"
+    acts = [e["id"] for e in data["events"] if e["kind"] == "activity"]
+    assert acts == ["a", "b", "c", "d"]
+
+    # reordered: predictions follow the ids, not the row numbers
+    p.write_text("id,station,event\na,L4,CTD\nb,L4,Bongo\nd,L5,CTD\nc,L6,CTD\n")
+    bump(p)
+    assert runner.check_plan(T0 + timedelta(seconds=6))
+    data = json.loads((tmp_path / "out" / "schedule.json").read_text())
+    ev = {e["id"]: e for e in data["events"] if e["kind"] == "activity"}
+    assert ev["d"]["station"] == "L5" and ev["d"]["row"] == 3
+    assert ev["c"]["station"] == "L6" and ev["c"]["start"] > ev["d"]["start"]

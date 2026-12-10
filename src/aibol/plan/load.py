@@ -15,7 +15,7 @@ from aibol.plan.models import Plan, PlanError, PlanRow
 from aibol.sources.stations import StationTable
 
 REQUIRED = ("station", "event")
-OPTIONAL = ("latitude", "longitude", "duration_min", "status", "expected_start", "notes")
+OPTIONAL = ("id", "latitude", "longitude", "duration_min", "status", "expected_start", "notes")
 
 
 def _num(value: str, field: str, where: str, errors: list[str]) -> float | None:
@@ -71,6 +71,7 @@ def load_plan(
     errors: list[str] = []
     warnings: list[str] = [f"unknown column ignored: {h}" for h in unknown]
     rows: list[PlanRow] = []
+    seen_ids: dict[str, int] = {}
     for i, raw in enumerate(reader, start=1):
         r = {str(k).strip().lower(): (v or "").strip() for k, v in raw.items() if k is not None}
         if not any(r.values()):
@@ -95,6 +96,12 @@ def load_plan(
         status = r.get("status", "").lower() or None
         if status not in (None, "done", "skip"):
             errors.append(f"{where}: status must be done, skip or empty (got {status!r})")
+        uid = r.get("id", "")
+        if uid:
+            if uid in seen_ids:
+                errors.append(f"{where}: id {uid!r} is also used by row {seen_ids[uid]}")
+            else:
+                seen_ids[uid] = i
         if len(errors) > n_err:
             continue
 
@@ -137,6 +144,7 @@ def load_plan(
                 status=status,
                 expected_start=expected,
                 notes=r.get("notes", ""),
+                uid=uid,
             )
         )
     if errors:

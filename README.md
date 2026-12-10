@@ -37,6 +37,7 @@ plan to do them. Consecutive rows at the same station are one station visit.
 | `status` | no | `done` or `skip`. Rows are also marked done automatically when the event log shows them. |
 | `expected_start` | no | Your own estimate of when the activity will start, e.g. `2026-11-20 22:00` (display time zone) or `2026-11-21T03:00Z`. See "Expected start times" below. |
 | `notes` | no | Free text. |
+| `id` | no | Stable row id, filled in when the list is saved from the edit view; leave it alone. Predictions and `aibol accuracy` follow it when rows are reordered. Rows without one are named by their row number. |
 
 Example (`examples/events.csv`):
 
@@ -57,7 +58,7 @@ L7,Glider recovery,60,,
 ```
 
 Edit the file whenever the plan changes, by hand or on the web page's edit view
-(`#edit`, below); the predictor reloads it on the next cycle. If an edit makes the file invalid, the last valid version stays in use
+(`#edit`, below); the predictor picks up a changed file within a few seconds (`plan_check_s`). If an edit makes the file invalid, the last valid version stays in use
 and the errors are shown on the web page.
 
 Check a list before relying on it:
@@ -115,12 +116,21 @@ Open the page from any machine on the ship network:
   a browser in full-screen mode on this address; it refreshes itself.
 - **Full schedule:** `http://<host>:8080/#schedule` lists every event with start
   and end times in local time and UTC, ranges, data freshness and any warnings.
-- **Edit events:** `http://<host>:8080/#edit` edits the events list: add, delete and
-  reorder rows, mark rows done or skipped, and set planned durations and expected
-  start times, with the current prediction beside each row. Saving checks the whole
-  list first and shows any errors by row; nothing is written until it is valid.
-  If someone else changed the list since you opened it, saving is refused and you
-  reload. Each replaced version is kept in `plan/backups/`. Anyone on the ship
+- **Edit events:** `http://<host>:8080/#edit` edits the events list, grouped by
+  station visit, with the current prediction beside each row and each visit's
+  arrival time. Drag a station's ⠿ handle to move it with all its events, or an
+  event's handle to reorder it within its station; dropping an event into another
+  station's group changes its station (Alt+↑/↓ does the same from the keyboard,
+  and works on touch screens too). **+ event** adds an event to a station and ✕
+  deletes one. Moves, added and deleted events save at once and ETAs update a few
+  seconds later; typed changes (durations, expected starts, notes, status) wait for
+  **Save**. New rows save once their event is filled in. Done and in-progress
+  events are locked: they can't be moved and nothing can be placed before them.
+  Moving a station next to another visit to the same station merges the two
+  visits, and the page says so. Saving checks the whole list first and shows any
+  errors by row; nothing is written until it is valid. If someone else changed the
+  list since you opened it, your moves are re-applied to their version when
+  possible; otherwise saving is refused and you reload. The newest 200 replaced versions are kept in `plan/backups/`. Anyone on the ship
   network can edit; set `allow_edits = false` under `[run]` to make the page read-only.
 
 To keep both running after logout, use `launchd` (macOS) or `systemd` (Linux).
@@ -154,6 +164,10 @@ uv run aibol accuracy      # predicted vs actual start times, by lead time
   run draws activity durations and transit speeds from past cruises, with this
   cruise's completed activities weighted 3x.
 - The range is P10–P90: in about 8 of 10 cases the event should start inside it.
+- The page shows event times, ranges and countdowns rounded to the nearest 5
+  minutes (`round_min` under `[display]`; 1 shows exact minutes). The clock and
+  "updated" times are not rounded, and `schedule.json` and the saved predictions
+  keep exact times.
 - `plan-based`: an activity before this one has fewer than 5 past examples, so
   the `duration_min` from your list was used. No range is shown.
 - `no estimate`: no history and no `duration_min`; it was counted as 0 minutes.

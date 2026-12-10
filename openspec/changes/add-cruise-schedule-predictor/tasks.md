@@ -66,3 +66,11 @@
 - [x] 10.2 Blend expected starts in the simulation (lead-time weight, earliest-start clamp, `manual` basis downstream, weight and entered time in the output); verify far, closer, close and earlier-than-possible tests
 - [x] 10.3 Add `GET`/`PUT /api/events` to `aibol serve` (JSON only, version check, validation, backup, `run.allow_edits`); verify save, invalid, conflict, disabled and other-POST tests
 - [x] 10.4 Build the `#edit` view (add, delete, reorder, fields, predicted start beside expected start, station/event suggestions, errors shown); verify in a browser that a saved expected start appears as "manual" on the schedule
+
+## 11. Drag-and-drop editing
+
+- [x] 11.1 Add stable row ids (`id` column; `r<row>` when blank; duplicates rejected; assigned on save); verify id load, duplicate, assign-and-keep and reorder tests
+- [x] 11.2 Re-predict within `run.plan_check_s` of an events list change without polling the ship or event log; verify the plan-only check test
+- [x] 11.3 Keep the newest 200 backups; verify the pruning test
+- [x] 11.4 Group the `#edit` view by visit with drag handles (pointer events), keyboard moves, locked done/in-progress rows, merge notes, auto-save of moves/adds/deletes, conflict replay, and ETA refresh after save; verify the move logic in Node and a move saved through the API updating the schedule within seconds
+- [ ] 11.5 Verify drag and drop in a browser, with mouse and with touch

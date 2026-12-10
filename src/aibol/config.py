@@ -9,7 +9,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 DEFAULT_CONFIG_FILE = Path("aibol.toml")
 
@@ -63,11 +63,21 @@ class Model(_Section):
 class Display(_Section):
     timezone: str = "America/New_York"
     display_count: int = Field(3, ge=1, le=20)
+    # Times on the page are rounded to this many minutes (1: not rounded). schedule.json is exact.
+    round_min: int = Field(5, ge=1, le=60)
+
+    @field_validator("round_min")
+    @classmethod
+    def _divides_hour(cls, v: int) -> int:
+        if 60 % v:
+            raise ValueError("must divide 60 evenly (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60)")
+        return v
 
 
 class Run(_Section):
     poll_s: float = Field(60.0, gt=0)
     predict_every_s: float = Field(300.0, gt=0)
+    plan_check_s: float = Field(2.0, gt=0)  # re-predict this soon after the events list changes
     host: str = "0.0.0.0"
     port: int = Field(8080, ge=1, le=65535)
     allow_edits: bool = True  # the #edit page may replace the events list

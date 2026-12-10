@@ -7,7 +7,7 @@ Holds the ordered list of upcoming events (station and activity) that the predic
 ## ADDED Requirements
 
 ### Requirement: Upcoming events list
-The system SHALL read upcoming events from a user-supplied CSV file in visit order. Each row SHALL have a `station` and an `event`. A row MAY also have `latitude`, `longitude`, `duration_min`, `status`, `expected_start`, and `notes`. Consecutive rows with the same station SHALL form one station visit.
+The system SHALL read upcoming events from a user-supplied CSV file in visit order. Each row SHALL have a `station` and an `event`. A row MAY also have `id`, `latitude`, `longitude`, `duration_min`, `status`, `expected_start`, and `notes`. A row's `id` SHALL identify it in predictions and accuracy records regardless of its position; rows without one SHALL be identified by row number, and two rows SHALL NOT share an id. Consecutive rows with the same station SHALL form one station visit.
 
 #### Scenario: Minimal list
 - **WHEN** the file has rows `L4,CTD`, `L4,Bongo`, `L5,CTD`
@@ -66,11 +66,15 @@ The system SHALL validate the list each time it is loaded and report every probl
 - **THEN** loading the list fails with a message naming the row number and the missing field
 
 ### Requirement: Reload on change
-The system SHALL detect when the list file changes and use the new list for the next prediction. If the new file is invalid, the system SHALL keep using the last valid list and show the errors in the output.
+The system SHALL detect when the list file changes and make a new prediction within a few seconds (`run.plan_check_s`, default 2 s), without waiting for the next poll of the other sources. If the new file is invalid, the system SHALL keep using the last valid list and show the errors in the output.
 
 #### Scenario: Station added
 - **WHEN** the user adds rows for a new station and saves the file
 - **THEN** the next schedule includes that station in the new position
+
+#### Scenario: Rows reordered
+- **WHEN** rows with ids are moved to a different position and the file is saved
+- **THEN** the next schedule has the same ids for those rows, in the new order
 
 #### Scenario: Invalid edit
 - **WHEN** the user saves the file with an invalid row

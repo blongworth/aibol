@@ -56,6 +56,7 @@ class ScheduleInputs:
     notes: list[str] = field(default_factory=list)
     model: dict = field(default_factory=dict)
     page: dict = field(default_factory=dict)  # settings for the web page
+    round_min: int = 5  # the page rounds displayed times to this many minutes
 
 
 def _gate(basis: str, stale: bool) -> tuple[bool, str | None]:
@@ -131,6 +132,7 @@ def build_schedule(inp: ScheduleInputs) -> dict:
         "cruise": inp.cruise,
         "display_count": inp.display_count,
         "timezone": inp.timezone,
+        "round_min": inp.round_min,
         "page": inp.page,
         "ship": inp.ship,
         "current": inp.current,

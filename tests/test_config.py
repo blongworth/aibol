@@ -37,3 +37,13 @@ def test_rejects_unknown_key(tmp_path: Path):
     f.write_text("[thresholds]\nstation_radius = 1\n")
     with pytest.raises(ValidationError):
         load_config(f)
+
+
+def test_round_min(tmp_path: Path):
+    assert Config().display.round_min == 5
+    f = tmp_path / "aibol.toml"
+    f.write_text("[display]\nround_min = 15\n")
+    assert load_config(f).display.round_min == 15
+    f.write_text("[display]\nround_min = 7\n")
+    with pytest.raises(ValidationError, match="divide 60"):
+        load_config(f)

@@ -174,7 +174,7 @@ def test_schedule_json_schema(tmp_path):
     write_schedule(out, sched)
     data = json.loads(out.read_text())
     assert {"generated_at", "display_count", "ship", "current", "sources", "events"} <= set(data)
-    assert data["display_count"] == 3
+    assert data["display_count"] == 3 and data["round_min"] == 5
     assert data["generated_at"] == "2025-01-26T12:00:00Z"
     assert all(REQUIRED_EVENT_KEYS <= set(e) for e in data["events"])
     assert data["events"][0]["state"] == "done"

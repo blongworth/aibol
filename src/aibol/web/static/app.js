@@ -41,23 +41,40 @@ function hm(t, zone) {
   return new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false }).format(t);
 }
 
-function local(t, withDay = true) {
+// Displayed event times are rounded to `round_min` minutes (from aibol.toml via schedule.json);
+// the clock and data timestamps (`exact`) are not. schedule.json itself is exact.
+function roundMin() {
+  return (data && data.round_min) || 5;
+}
+
+function roundT(t) {
+  if (!t) return t;
+  const step = roundMin() * 60000;
+  return new Date(Math.round(t.getTime() / step) * step);
+}
+
+function local(t, withDay = true, exact = false) {
   if (!t) return "";
+  if (!exact) t = roundT(t);
   const time = hm(t, tz());
   if (!withDay || sameDay(t, new Date())) return time;
   const day = new Intl.DateTimeFormat("en-US", { timeZone: tz(), weekday: "short" }).format(t);
   return `${day} ${time}`;
 }
 
-function utc(t) {
+function utc(t, exact = false) {
   if (!t) return "";
+  if (!exact) t = roundT(t);
   const day = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "2-digit", month: "short" }).format(t);
   return `${day} ${hm(t, "UTC")}Z`;
 }
 
 function until(t, now = new Date()) {
-  const min = Math.round((t - now) / 60000);
-  if (min <= 0) return "now";
+  const step = roundMin();
+  const exact = Math.round((t - now) / 60000);
+  if (exact <= 0) return "now";
+  const min = Math.round(exact / step) * step;
+  if (min <= 0) return `in < ${step} min`;
   if (min < 60) return `in ${min} min`;
   const h = Math.floor(min / 60), m = min % 60;
   if (h >= 24) return `in ${Math.floor(h / 24)} d ${h % 24} h`;
@@ -128,7 +145,7 @@ function warnings() {
 
 function renderDisplay() {
   const now = new Date();
-  document.getElementById("d-clock").textContent = `${local(now, false)} local · ${hm(now, "UTC")}Z`;
+  document.getElementById("d-clock").textContent = `${local(now, false, true)} local · ${hm(now, "UTC")}Z`;
   const status = document.getElementById("d-status");
   const warnBox = document.getElementById("d-warn");
   const list = document.getElementById("d-list");
@@ -171,7 +188,7 @@ function renderDisplay() {
       .map((a) => {
         const t = d(a.start);
         // Day prefix only when the event falls on a different day than the arrival.
-        const when = a.state === "in_progress" ? "now" : sameDay(t, ref) ? hm(t, tz()) : local(t);
+        const when = a.state === "in_progress" ? "now" : sameDay(t, ref) ? hm(roundT(t), tz()) : local(t);
         return `<span class="d-act${a.state === "in_progress" ? " now" : ""}">${esc(SHORT_NAMES[a.activity] || a.activity)} <span class="d-act-time">${esc(when)}</span></span>`;
       })
       .join(`<span class="d-sep"> · </span>`);
@@ -188,7 +205,7 @@ function renderDisplay() {
     list.appendChild(li);
   }
   sizeDisplay(n);
-  foot.textContent = `Updated ${local(d(data.generated_at))} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n} station${n === 1 ? "" : "s"}`;
+  foot.textContent = `Updated ${local(d(data.generated_at), true, true)} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n} station${n === 1 ? "" : "s"}`;
 }
 
 // Font sizes follow the row height so N rows always fit the screen.
@@ -227,14 +244,14 @@ function renderSchedule() {
     ["Activity", cur.activity ? `${cur.activity} since ${local(d(cur.activity_since))}` : "none"],
     ["Position", pos],
     ["Speed", ship.sog_smoothed_kn != null ? `${ship.sog_smoothed_kn.toFixed(1)} kn (30 min mean)` : "unknown"],
-    ["Schedule made", `${local(d(data.generated_at))} (${utc(d(data.generated_at))})`],
+    ["Schedule made", `${local(d(data.generated_at), true, true)} (${utc(d(data.generated_at), true)})`],
   ];
   document.getElementById("s-ship").innerHTML = fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
 
   const names = { ship: "Ship position", elog: "Event log", plan: "Events list", history: "Past cruises" };
   document.getElementById("s-sources").innerHTML = Object.entries(data.sources)
     .map(([k, s]) => {
-      const age = s.age_s != null ? ago(s.age_s) : s.last ? local(d(s.last)) : "";
+      const age = s.age_s != null ? ago(s.age_s) : s.last ? local(d(s.last), true, true) : "";
       return `<tr><td>${esc(names[k] || k)}</td><td><span class="pill st-${esc(s.status)}">${esc(s.status)}</span></td><td>${esc(age)}</td><td>${esc(s.detail || "")}</td></tr>`;
     })
     .join("");

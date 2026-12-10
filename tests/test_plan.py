@@ -99,6 +99,19 @@ def test_missing_required_field(tmp_path):
     assert e.value.errors == ["row 2 (line 3): event is missing"]
 
 
+def test_row_ids_from_file_or_row_number(tmp_path):
+    plan = load(write(tmp_path, "id,station,event\nea1,L4,CTD\n,L5,CTD\n"))
+    assert [r.id for r in plan.rows] == ["ea1", "r2"]
+    plan = load(write(tmp_path, "station,event\nL4,CTD\nL5,CTD\n"))
+    assert [r.id for r in plan.rows] == ["r1", "r2"]
+
+
+def test_duplicate_row_ids(tmp_path):
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, "id,station,event\nea1,L4,CTD\nea1,L5,CTD\n"))
+    assert e.value.errors == ["row 2 (line 3): id 'ea1' is also used by row 1"]
+
+
 def test_missing_column(tmp_path):
     with pytest.raises(PlanError, match="missing column"):
         load(write(tmp_path, "station,activity\nL4,CTD\n"))

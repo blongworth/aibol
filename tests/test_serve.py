@@ -134,3 +134,40 @@ def test_events_needs_json(editing):
     )
     assert r.status_code == 415
     assert httpx.post(api, json={}).status_code == 405
+
+
+def test_events_ids_assigned_and_kept(editing):
+    api, plan = editing()
+    got = httpx.get(api).json()
+    assert [r["id"] for r in got["rows"]] == ["", ""]  # a file written before ids
+    r = httpx.put(api, json={"version": got["version"], "rows": got["rows"]})
+    ids = r.json()["ids"]
+    assert len(set(ids)) == 2 and all(i.startswith("e") for i in ids)
+    assert r.json()["modified"]
+    got = httpx.get(api).json()
+    assert [r["id"] for r in got["rows"]] == ids
+    rows = got["rows"][::-1] + [{"station": "L6", "event": "CTD"}]  # reorder and add
+    r = httpx.put(api, json={"version": got["version"], "rows": rows})
+    assert r.json()["ids"][:2] == ids[::-1]
+    assert r.json()["ids"][2] not in ids
+    assert plan.read_text().splitlines()[1].startswith(f"{ids[1]},L5,IKMT")
+
+
+def test_events_duplicate_ids_refused(editing):
+    api, plan = editing()
+    got = httpx.get(api).json()
+    rows = got["rows"]
+    rows[0]["id"] = rows[1]["id"] = "e000001"
+    r = httpx.put(api, json={"version": got["version"], "rows": rows})
+    assert r.status_code == 422 and "also used by row 1" in r.json()["errors"][0]
+
+
+def test_events_backups_pruned(editing, monkeypatch):
+    import aibol.web.editor
+
+    monkeypatch.setattr(aibol.web.editor, "MAX_BACKUPS", 3)
+    api, plan = editing()
+    for _ in range(5):
+        got = httpx.get(api).json()
+        assert httpx.put(api, json={"version": got["version"], "rows": got["rows"]}).is_success
+    assert len(list((plan.parent / "backups").iterdir())) == 3

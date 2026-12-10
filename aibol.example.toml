@@ -26,10 +26,12 @@ manual_zero_h = 2         # ... and not at all this close (the model takes over)
 [display]
 timezone = "America/New_York"
 display_count = 3         # stations on the large-print view (override per screen: #display?n=5)
+round_min = 5             # round times on the page to this many minutes (1: exact); must divide 60
 
 [run]
 poll_s = 60
 predict_every_s = 300
+plan_check_s = 2          # re-predict this many seconds after the events list is edited
 host = "0.0.0.0"          # serve on the ship network
 port = 8080
 allow_edits = true        # false: the #edit page is read-only
