@@ -10,5 +10,5 @@ wheels/
 .venv
 
 # Local data and outputs
-data/
-out/
+/data/
+/out/

@@ -1,0 +1,28 @@
+# aibol on a ship box: polls taffrail and the event log, predicts, serves the schedule page.
+# Installed by deploy/install.sh; settings live in /etc/aibol.toml, relative paths in it
+# resolve against /var/lib/aibol.
+
+[Unit]
+Description=aibol (cruise schedule predictor)
+Wants=network-online.target time-sync.target
+# Ordering only: aibol keeps running (ship data "unavailable") without taffrail.
+After=network-online.target time-sync.target taffrail.service
+
+[Service]
+Type=simple
+User=aibol
+Group=aibol
+WorkingDirectory=/var/lib/aibol
+ExecStart=/opt/aibol/.venv/bin/aibol --config /etc/aibol.toml run
+Restart=always
+RestartSec=5
+
+# Hardening: read-only system except the working directory.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/aibol
+
+[Install]
+WantedBy=multi-user.target

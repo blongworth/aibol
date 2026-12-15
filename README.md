@@ -153,22 +153,41 @@ Open the page from any machine on the ship network:
     in `plan/backups/`. Set `allow_edits = false` under `[run]` to make the page
     read-only.
 
-To keep it running after logout, use `launchd` (macOS) or `systemd` (Linux).
-A minimal systemd unit:
+To keep it running after logout, use `launchd` (macOS) or `systemd` (Linux);
+on a Linux ship box use the install script below.
 
-```ini
-[Unit]
-Description=aibol schedule predictor
-After=network-online.target
+### Ship box (systemd)
 
-[Service]
-WorkingDirectory=/opt/aibol
-ExecStart=/usr/local/bin/uv run aibol run
-Restart=always
+`deploy/install.sh` installs aibol as a service on an Ubuntu/Debian box, for
+example the mini PC that runs taffrail. It needs the system `python3` to be
+3.14 or newer. Re-run it to update.
 
-[Install]
-WantedBy=multi-user.target
+```sh
+git clone https://github.com/blongworth/aibol.git && cd aibol
+sudo deploy/install.sh
 ```
+
+| path | contents |
+|---|---|
+| `/opt/aibol` | code and `.venv`, built once with the system Python (nothing is downloaded at start-up) |
+| `/var/lib/aibol` | working directory: `plan/events.csv`, `data/history`, `out/`, `elog.csv`; relative paths in the settings resolve here |
+| `/etc/aibol.toml` | settings, created from `aibol.example.toml` on the first install and never overwritten; `ship_url` points at taffrail on the same box (`http://127.0.0.1:8090`) |
+| `/usr/local/bin/aibol` | runs a command as the service does: `sudo aibol check-plan` |
+
+Then, before sailing (needs internet):
+
+```sh
+sudo nano /etc/aibol.toml                        # cruise, event log source
+sudo cp events.csv /var/lib/aibol/plan/ && sudo chown aibol: /var/lib/aibol/plan/events.csv
+sudo aibol build-history
+sudo aibol check-plan
+sudo systemctl restart aibol
+journalctl -u aibol -f
+```
+
+If the box uses `ufw`, open the page's port: `sudo ufw allow 8080/tcp`. If
+taffrail serves HTTPS, set `ship_url` to `https://<its TLS hostname>:8090`
+(a certificate for that name does not match `127.0.0.1`).
 
 ### After the cruise
 

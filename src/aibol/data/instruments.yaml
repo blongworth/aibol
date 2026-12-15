@@ -1,0 +1,126 @@
+# Canonical activity names for event-log instruments and events-list entries.
+#
+# Matching ignores case and extra spaces. For each activity:
+#   names     raw instrument names (event log) and event names (events list)
+#   pairing   deploy-recover | start-stop | instant
+#   infer_end true when the gear often logs no end event (end is inferred)
+#   blocking  true when it uses ship time on station; false when it runs while
+#             the ship does other things (towed gear, incubations, underway samples)
+#
+# Instruments under `ignore` are logged but are not scheduled activities
+# (continuous sensors, housekeeping). They are not reported as unmapped.
+
+activities:
+  CTD:
+    names: [CTD911, CTD, CTD cast, Rosette]
+    pairing: deploy-recover
+    infer_end: true
+    blocking: true
+  Bongo Net:
+    names: [Bongo Net, Bongo, Bongos]
+    pairing: deploy-recover
+    blocking: true
+  Ring Net:
+    names: [Ring Net, Ring]
+    pairing: deploy-recover
+    blocking: true
+  Isaacs-Kidd Midwater Trawl:
+    names: [Isaacs-Kidd Midwater Trawl, IKMT, Isaacs-Kidd]
+    pairing: deploy-recover
+    blocking: true
+  RMT10 Midwater Trawl:
+    names: [RMT10 Midwater Trawl (Tucker-style), RMT10, Tucker trawl]
+    pairing: deploy-recover
+    blocking: true
+  Underwater PAR:
+    names: [Underwater PAR]
+    pairing: deploy-recover
+    blocking: true
+  MySAS:
+    names: [MySAS]
+    pairing: deploy-recover
+    blocking: true
+  Valeport SVS:
+    names: [Valeport SVS, SVS]
+    pairing: deploy-recover
+    blocking: true
+  Sand Lance Rake:
+    names: [Sand Lance Rake]
+    pairing: deploy-recover
+    blocking: true
+  Sting Ray:
+    names: [Sting Ray, Stingray]
+    pairing: deploy-recover
+    blocking: false
+  Incubation C13:
+    names: [Incubation C13]
+    pairing: start-stop
+    blocking: false
+  Incubation Grazing:
+    names: [Incubation Grazing, Grazing]
+    pairing: start-stop
+    blocking: false
+  Incubation Mixotrophy:
+    names: [Incubation Mixotrophy]
+    pairing: start-stop
+    blocking: false
+  Incubation Respiration O2:
+    names: [Incubation Respiration O2]
+    pairing: start-stop
+    blocking: false
+  Underway sample:
+    names:
+      - Underway Science seawater diaphragm pump
+      - Underway Science seawater impeller
+      - Underway Science seawater
+      - Underway sample
+    pairing: instant
+    blocking: false
+
+actions:
+  deploy: [deploy, deploy towed]
+  recover: [recover]
+  start: [start, startSample]
+  stop: [stop, end, stopSample]
+  abort: [abort]
+
+ignore:
+  - Ship
+  - SUNAV2
+  - Other
+  - IFCB continuous
+  - Attune Flow Cytometer
+  - Thermosalinographs on underway impeller
+  - Thermosalinograph SBE21
+  - MK21 XBT launcher
+  - Simrad EK-80
+  - Shipboard Simrad EK80s
+  - EK80 broadband
+  - EK80 mini
+  - Echosounder12
+  - ADCP38
+  - ADCP75
+  - ADCP150
+  - ADCP300
+  - UHDAS
+  - UHDAS for both ADCPs
+  - EIMS
+  - Fluorometers on underway impeller
+  - Fluorometer
+  - MeteorologicalSensor
+  - Underway met system
+  - CSTARS HZG radar
+  - GO pCO2 8050
+  - Kongsberg EM 712
+  - Knudsen 3260
+  - MicroDPI prototype 1
+  - DMS continuous
+  - Wind scanning lidar
+  - Wind profiling lidar
+  - Surface PAR
+  - PAR irradiance sensor
+  - PortVaisala
+  - StarboardVaisala
+  - CPICS
+  - WX Balloon
+  - BucketSample

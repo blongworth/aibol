@@ -1,0 +1,201 @@
+cruise,time,instrument,action,station,cast,comment,latitude,longitude
+en727,2025-01-23T15:01:00Z,SUNAV2,sync time,,,sync a2nd day of mob before any casts,41.492465,-71.41861
+en727,2025-01-24T12:13:51Z,MeteorologicalSensor,other,,,Met sensors operating as before,41.49247,-71.418582
+en727,2025-01-24T15:06:43Z,Ship,startCruise,,,,41.492225,-71.418013
+en727,2025-01-24T15:06:56Z,Echosounder12,start,,,,41.492163,-71.417905
+en727,2025-01-24T15:08:30Z,Simrad EK-80,start,,,,41.491503,-71.416632
+en727,2025-01-24T15:15:04Z,ADCP300,start,,,,41.48578,-71.41096
+en727,2025-01-24T15:15:34Z,ADCP75,start,,,,41.48534,-71.410502
+en727,2025-01-24T15:15:57Z,UHDAS,start,,,,41.484973,-71.41012
+en727,2025-01-24T16:42:46Z,Attune Flow Cytometer,start,,,,41.335522,-71.224487
+en727,2025-01-24T17:00:01Z,Thermosalinographs on underway impeller ,start,,,,41.309237,-71.161475
+en727,2025-01-24T17:00:09Z,Underway Science seawater impeller,start,,,,41.309128,-71.161233
+en727,2025-01-24T17:00:29Z,Thermosalinograph SBE21,start,,,,41.308587,-71.159968
+en727,2025-01-24T17:00:32Z,Underway Science seawater diaphragm pump,start,,,,41.308472,-71.159677
+en727,2025-01-24T17:00:47Z,Fluorometer,start,,,,41.308082,-71.158763
+en727,2025-01-24T17:05:12Z,IFCB continuous,start,,,start both ifcb188 and ifcb115,41.301583,-71.142623
+en727,2025-01-24T17:05:40Z,EIMS,start,,,,41.300985,-71.141138
+en727,2025-01-24T17:55:01Z,Underway Science seawater impeller,chl discrete,,,,41.23636,-70.979753
+en727,2025-01-24T18:56:20Z,CTD911,deploy,L1,1,,41.196667,-70.887148
+en727,2025-01-24T19:40:09Z,Bongo Net,deploy,L1,B1,,41.187185,-70.88991
+en727,2025-01-24T19:44:44Z,Bongo Net,recover,L1,B1,,41.186398,-70.892042
+en727,2025-01-24T19:57:22Z,Incubation C13,start,L1,1,,41.191215,-70.894973
+en727,2025-01-24T20:27:25Z,Sting Ray,deploy towed,L1,Tow001,,41.193905,-70.87654
+en727,2025-01-24T20:27:53Z,Incubation Grazing,start,L1,1,,41.19391,-70.876865
+en727,2025-01-24T21:02:00Z,Underway Science seawater impeller,chl discrete,,,,41.158118,-70.883293
+en727,2025-01-24T21:37:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 844,41.111263,-70.873558
+en727,2025-01-24T21:55:47Z,Underway Science seawater impeller,chl discrete,,,,41.087757,-70.882917
+en727,2025-01-24T22:00:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 32,41.08219,-70.883055
+en727,2025-01-24T22:06:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 4,41.074227,-70.883157
+en727,2025-01-24T22:49:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 678,41.015672,-70.883457
+en727,2025-01-24T23:13:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 2,40.98228,-70.883313
+en727,2025-01-24T23:43:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 640,40.939857,-70.883285
+en727,2025-01-25T00:43:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 471,40.855832,-70.88323
+en727,2025-01-25T02:02:27Z,Sting Ray,recover,L3.5,Tow001,,40.753317,-70.883292
+en727,2025-01-25T03:40:15Z,Underway Science seawater impeller,chl discrete,,,,40.983563,-70.885092
+en727,2025-01-25T04:13:39Z,CTD911,deploy,L2,2,,41.028553,-70.88544
+en727,2025-01-25T04:28:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 798,41.02792,-70.887032
+en727,2025-01-25T04:29:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 803,41.027847,-70.887105
+en727,2025-01-25T04:49:32Z,Bongo Net,deploy,L2,B2,,41.029515,-70.893227
+en727,2025-01-25T04:56:25Z,Bongo Net,recover,L2,B2,,41.030543,-70.896968
+en727,2025-01-25T05:08:31Z,Incubation C13,start,L2,2,,41.032535,-70.894228
+en727,2025-01-25T06:05:38Z,Incubation Grazing,start,L2,2,,40.883823,-70.88354
+en727,2025-01-25T07:22:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 719,40.69683,-70.821577
+en727,2025-01-25T07:42:55Z,CTD911,deploy,u4a,3,,40.697948,-70.771885
+en727,2025-01-25T09:00:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 311,40.696297,-70.981637
+en727,2025-01-25T09:03:48Z,Underway Science seawater impeller,chl discrete,,,,40.696902,-70.991478
+en727,2025-01-25T09:05:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 273,40.696895,-70.99184
+en727,2025-01-25T09:08:05Z,CTD911,deploy,d4a,4,,40.696875,-70.992417
+en727,2025-01-25T10:04:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 1,40.696057,-70.88471
+en727,2025-01-25T10:06:00Z,CTD911,deploy,L4,5,,40.69593,-70.884733
+en727,2025-01-25T10:11:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 35,40.695537,-70.884787
+en727,2025-01-25T10:11:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 25,40.695537,-70.884787
+en727,2025-01-25T10:30:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 261,40.69595,-70.886328
+en727,2025-01-25T10:32:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 714,40.6961,-70.886515
+en727,2025-01-25T11:08:26Z,Incubation C13,start,L4,5,,40.694417,-70.887598
+en727,2025-01-25T11:13:49Z,Bongo Net,deploy,L4,B5,,40.694527,-70.889352
+en727,2025-01-25T11:21:57Z,Bongo Net,recover,L4,B5,,40.694643,-70.893072
+en727,2025-01-25T11:33:19Z,Incubation Grazing,start,L4,5,,40.694892,-70.894905
+en727,2025-01-25T12:18:57Z,Sting Ray,deploy towed,L3.5,Tow002,,40.775077,-70.8829
+en727,2025-01-25T14:20:20Z,Underway Science seawater impeller,chl discrete,,,,40.608057,-70.87856
+en727,2025-01-25T14:30:01Z,SUNAV2,sync time,,,2 sec slow after cast 5,40.593732,-70.87959
+en727,2025-01-25T15:30:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 458,40.50498,-70.883125
+en727,2025-01-25T17:15:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 470,40.356462,-70.887428
+en727,2025-01-25T17:38:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 12,40.323792,-70.883498
+en727,2025-01-25T17:42:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 22,40.317943,-70.883805
+en727,2025-01-25T17:46:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 23,40.312488,-70.884265
+en727,2025-01-25T18:27:16Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 834,40.25575,-70.883422
+en727,2025-01-25T19:03:34Z,Underway Science seawater diaphragm pump,service,,,,40.206918,-70.883348
+en727,2025-01-25T19:14:09Z,Underway Science seawater diaphragm pump,start,,,Start after repair,40.192982,-70.882998
+en727,2025-01-25T19:44:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 805,40.150542,-70.88301
+en727,2025-01-25T19:49:13Z,Incubation C13,stop,L1,1,,40.143253,-70.88333
+en727,2025-01-25T20:43:58Z,Incubation Grazing,stop,L1,1,,40.068868,-70.884187
+en727,2025-01-25T21:02:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 250,40.044283,-70.883417
+en727,2025-01-25T21:13:54Z,Other,other,,,Restarted scs after comport issue from knudsen,40.028215,-70.883648
+en727,2025-01-25T21:52:38Z,Echosounder12,other,,,Knudsen periodically not pinging or being sent to scs during troubleshooting of usb port issue,39.974598,-70.885078
+en727,2025-01-25T22:14:50Z,Underway Science seawater impeller,chl discrete,,,,39.944658,-70.882212
+en727,2025-01-26T00:17:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 297,39.779093,-70.883472
+en727,2025-01-26T00:22:00Z,Incubation C13,start,L11,6,,39.775368,-70.8835
+en727,2025-01-26T01:14:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 35,39.769802,-70.89863
+en727,2025-01-26T01:18:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 17,39.769578,-70.899853
+en727,2025-01-26T01:18:11Z,Underway Science seawater impeller,chl discrete,,,,39.769523,-70.899943
+en727,2025-01-26T01:21:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 27,39.769257,-70.900987
+en727,2025-01-26T01:44:22Z,Sting Ray,recover,L11,Tow002,,39.767455,-70.90751
+en727,2025-01-26T02:14:41Z,Isaacs-Kidd Midwater Trawl,deploy,L11,1,,39.761712,-70.925833
+en727,2025-01-26T02:26:08Z,Isaacs-Kidd Midwater Trawl,startSample,L11,1,,39.760895,-70.940028
+en727,2025-01-26T02:46:43Z,Isaacs-Kidd Midwater Trawl,stopSample,L11,1,,39.758997,-70.96815
+en727,2025-01-26T03:01:17Z,Isaacs-Kidd Midwater Trawl,recover,L11,1,far from station,39.758567,-70.97708
+en727,2025-01-26T03:21:37Z,Incubation C13,stop,L2,2,,39.763933,-70.944797
+en727,2025-01-26T04:09:28Z,CTD911,deploy,L11,6,,39.77075,-70.88737
+en727,2025-01-26T05:01:36Z,Bongo Net,deploy,L11,B6,,39.758963,-70.90185
+en727,2025-01-26T05:29:41Z,Bongo Net,recover,L11,B6,,39.74968,-70.911033
+en727,2025-01-26T06:23:37Z,Incubation Grazing,start,L11,6,,39.774045,-70.81226
+en727,2025-01-26T06:24:09Z,Incubation Grazing,stop,L2,2,,39.773955,-70.8103
+en727,2025-01-26T06:50:30Z,CTD911,deploy,u11a,7,,39.774673,-70.77642
+en727,2025-01-26T08:46:29Z,CTD911,deploy,d11a,8,,39.77189,-70.993578
+en727,2025-01-26T09:18:40Z,Underway Science seawater impeller,chl discrete,,,,39.76434,-70.998697
+en727,2025-01-26T10:17:21Z,Incubation C13,stop,L4,5,,39.821275,-70.883098
+en727,2025-01-26T11:10:58Z,CTD911,deploy,L10,9,,39.938407,-70.883908
+en727,2025-01-26T11:17:13Z,Incubation Grazing,stop,L4,5,,39.937203,-70.884115
+en727,2025-01-26T12:07:41Z,Bongo Net,deploy,L10,B9,,39.926,-70.887362
+en727,2025-01-26T12:32:50Z,Bongo Net,recover,L10,B9,,39.915272,-70.890307
+en727,2025-01-26T13:07:00Z,Sting Ray,deploy towed,L10.25,Tow003,,39.905225,-70.895602
+en727,2025-01-26T15:08:31Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 467,40.046455,-70.883317
+en727,2025-01-26T16:55:58Z,Sting Ray,recover,L8,Tow003,,40.161817,-70.893727
+en727,2025-01-26T17:10:16Z,Isaacs-Kidd Midwater Trawl,deploy,L8,2,,40.160842,-70.899238
+en727,2025-01-26T17:25:52Z,Isaacs-Kidd Midwater Trawl,startSample,L8,2,,40.16311,-70.91592
+en727,2025-01-26T17:45:18Z,Isaacs-Kidd Midwater Trawl,stopSample,L8,2,,40.166728,-70.937453
+en727,2025-01-26T17:51:46Z,Isaacs-Kidd Midwater Trawl,recover,L8,2,,40.167753,-70.942952
+en727,2025-01-26T19:01:45Z,CTD911,deploy,L8,10,,40.145365,-70.89279
+en727,2025-01-26T19:05:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 659,40.144435,-70.893738
+en727,2025-01-26T19:08:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 839,40.143893,-70.894375
+en727,2025-01-26T19:27:54Z,Bongo Net,deploy,L8,B10,,40.144038,-70.90168
+en727,2025-01-26T19:50:56Z,Bongo Net,recover,L8,B10,,40.133442,-70.912437
+en727,2025-01-26T20:02:38Z,Incubation C13,start,L8,10,,40.136855,-70.916277
+en727,2025-01-26T21:19:21Z,CTD911,deploy,L9,11,,40.042758,-70.89391
+en727,2025-01-26T21:31:54Z,Incubation Grazing,start,L8,10,,40.040278,-70.89816
+en727,2025-01-26T21:58:02Z,Bongo Net,deploy,L9,B11,,40.040173,-70.910238
+en727,2025-01-26T22:34:36Z,Bongo Net,recover,L9,B11,,40.027525,-70.939693
+en727,2025-01-26T22:47:05Z,Underway Science seawater impeller,chl discrete,,,,40.029503,-70.944432
+en727,2025-01-26T23:20:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 337,40.046082,-70.871727
+en727,2025-01-26T23:53:15Z,CTD911,deploy,u9a,12,Not exactly at station stop by little ahead because of fishing boats,40.044545,-70.78442
+en727,2025-01-27T00:35:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 615,40.045663,-70.836333
+en727,2025-01-27T00:51:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 769,40.045802,-70.8907
+en727,2025-01-27T01:06:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 468,40.046155,-70.94251
+en727,2025-01-27T01:26:21Z,CTD911,deploy,d9a,13,,40.045077,-70.99176
+en727,2025-01-27T02:57:39Z,Underway Science seawater impeller,chl discrete,,,,40.123768,-70.882768
+en727,2025-01-27T03:05:28Z,Fluorometer,other,,,wetstar fluorometer reading jumped after pierre too a point sample.  Start troubleshooting.,40.147308,-70.882655
+en727,2025-01-27T03:11:03Z,Fluorometer,other,,,Low flow had caused water to not flow to the fluorometer and sbe45 run on the flow though manifold.  Data looks normal again.,40.164062,-70.882967
+en727,2025-01-27T03:35:13Z,CTD911,deploy,L7,14,,40.236178,-70.883762
+en727,2025-01-27T04:43:44Z,Bongo Net,deploy,L7,B14,,40.249742,-70.904918
+en727,2025-01-27T05:00:52Z,Bongo Net,recover,L7,B14,,40.248017,-70.91474
+en727,2025-01-27T05:17:09Z,Incubation C13,stop,L11,6,,40.252782,-70.90839
+en727,2025-01-27T05:45:00Z,Incubation C13,stop,L8,10,,40.315585,-70.882803
+en727,2025-01-27T06:04:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 569,40.363887,-70.87711
+en727,2025-01-27T06:18:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 145,40.36405,-70.821667
+en727,2025-01-27T07:08:29Z,CTD911,deploy,u6a,15,,40.364827,-70.773628
+en727,2025-01-27T07:21:04Z,Incubation Grazing,stop,L11,6,,40.364543,-70.779965
+en727,2025-01-27T07:38:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 562,40.364098,-70.83373
+en727,2025-01-27T07:49:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 794,40.36262,-70.875652
+en727,2025-01-27T08:09:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 557,40.363648,-70.951312
+en727,2025-01-27T08:22:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 698,40.363475,-70.992005
+en727,2025-01-27T08:26:55Z,CTD911,deploy,d6a,16,,40.364278,-70.992213
+en727,2025-01-27T09:28:43Z,Bongo Net,deploy,L6,B17,,40.363617,-70.882445
+en727,2025-01-27T09:41:09Z,Bongo Net,recover,L6,B17,,40.359815,-70.88535
+en727,2025-01-27T09:56:40Z,CTD911,deploy,L6,17,Cast aborted because fishing boat,40.364643,-70.882692
+en727,2025-01-27T10:07:00Z,CTD911,abort,L6,17,full down up profile collected aborted due to fishing gear dangerously close to ship,40.36306,-70.881395
+en727,2025-01-27T10:20:26Z,CTD911,deploy,L6,18,,40.362127,-70.883007
+en727,2025-01-27T11:05:08Z,Isaacs-Kidd Midwater Trawl,deploy,L6,3,,40.353503,-70.884665
+en727,2025-01-27T11:14:37Z,Isaacs-Kidd Midwater Trawl,startSample,L6,3,,40.347548,-70.886325
+en727,2025-01-27T11:19:37Z,Incubation C13,start,L6,18,,40.34271,-70.885587
+en727,2025-01-27T11:34:21Z,Isaacs-Kidd Midwater Trawl,stopSample,L6,3,,40.328228,-70.88303
+en727,2025-01-27T11:42:46Z,Isaacs-Kidd Midwater Trawl,recover,L6,3,,40.321552,-70.88449
+en727,2025-01-27T12:24:14Z,Incubation Grazing,start,L6,18,,40.250693,-70.894588
+en727,2025-01-27T12:27:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 383,40.244088,-70.898232
+en727,2025-01-27T13:10:45Z,Sting Ray,deploy towed,L8,Tow004,,40.14856,-70.889142
+en727,2025-01-27T14:26:15Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 137,40.23048,-70.883627
+en727,2025-01-27T15:45:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 32,40.330195,-70.883752
+en727,2025-01-27T15:49:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 4,40.3357,-70.8838
+en727,2025-01-27T15:52:00Z,Underway Science seawater diaphragm pump,DO discrete,,,bottle 2,40.33977,-70.88371
+en727,2025-01-27T16:13:02Z,Underway Science seawater impeller,chl discrete,,,,40.369068,-70.883772
+en727,2025-01-27T18:04:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 702,40.516348,-70.887323
+en727,2025-01-27T18:20:21Z,Sting Ray,recover,L5,Tow004,,40.515495,-70.896558
+en727,2025-01-27T18:30:57Z,Isaacs-Kidd Midwater Trawl,deploy,L5,4,,40.515002,-70.901658
+en727,2025-01-27T18:41:56Z,Isaacs-Kidd Midwater Trawl,startSample,L5,4,,40.514482,-70.914042
+en727,2025-01-27T19:01:33Z,Isaacs-Kidd Midwater Trawl,stopSample,L5,4,,40.513662,-70.938523
+en727,2025-01-27T19:09:55Z,Isaacs-Kidd Midwater Trawl,recover,L5,4,,40.513295,-70.948215
+en727,2025-01-27T19:26:26Z,Underway Science seawater impeller,chl discrete,,,,40.514007,-70.954238
+en727,2025-01-27T20:16:40Z,CTD911,deploy,L5,19,,40.509293,-70.886983
+en727,2025-01-27T20:28:49Z,Underway Science seawater impeller,chl discrete,,,,40.506953,-70.891958
+en727,2025-01-27T20:34:00Z,Bongo Net,deploy,L5,B19,,40.503928,-70.894147
+en727,2025-01-27T20:44:14Z,Bongo Net,recover,L5,B19,,40.498573,-70.897528
+en727,2025-01-27T21:01:38Z,Sting Ray,deploy towed,L5,Tow005,,40.490548,-70.905055
+en727,2025-01-27T21:53:31Z,Incubation Grazing,stop,L8,10,,40.534982,-70.883027
+en727,2025-01-28T01:37:09Z,Underway Science seawater impeller,chl discrete,,,,40.844037,-70.883048
+en727,2025-01-28T02:00:00Z,Sting Ray,recover,L3,Tow005,,40.835465,-70.893507
+en727,2025-01-28T02:37:01Z,CTD911,deploy,L3,20,,40.858583,-70.877702
+en727,2025-01-28T02:58:07Z,Bongo Net,deploy,L3,B20,,40.849697,-70.875462
+en727,2025-01-28T03:08:00Z,Bongo Net,recover,L3,B20,,40.844243,-70.876382
+en727,2025-01-28T05:23:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 325,41.021938,-70.877405
+en727,2025-01-28T08:17:32Z,Underway Science seawater impeller,chl discrete,,,,41.29713,-70.607083
+en727,2025-01-28T09:24:36Z,Bongo Net,deploy,MVCO,B21,,41.304887,-70.573132
+en727,2025-01-28T09:28:56Z,Bongo Net,recover,MVCO,B21,,41.303433,-70.573442
+en727,2025-01-28T09:48:47Z,CTD911,deploy,MVCO,21,,41.29833,-70.571565
+en727,2025-01-28T09:50:00Z,IFCB continuous,stop,,,stop IFCB188 leave IFCB115 running,41.298075,-70.57145
+en727,2025-01-28T10:28:00Z,Underway Science seawater diaphragm pump,TOI discrete,,,bottle 285,41.290695,-70.5743
+en727,2025-01-28T11:42:45Z,Incubation C13,stop,L6,18,,41.224662,-70.702477
+en727,2025-01-28T11:43:09Z,Incubation Grazing,stop,L6,18,,41.224227,-70.703273
+en727,2025-01-28T13:29:54Z,Simrad EK-80,stop,,,end of transect line for cruise,41.192387,-70.933857
+en727,2025-01-28T14:13:30Z,Attune Flow Cytometer,stop,,,,41.241618,-71.026707
+en727,2025-01-28T14:14:01Z,IFCB continuous,stop,,,stop IFCB115 both instr now stopped,41.242142,-71.027772
+en727,2025-01-28T15:00:00Z,EIMS,stop,,,,41.2899,-71.1273
+en727,2025-01-28T15:38:03Z,Thermosalinographs on underway impeller ,end,,,,41.339377,-71.210435
+en727,2025-01-28T15:39:02Z,Fluorometers on underway impeller,stop,,,,41.34097,-71.212627
+en727,2025-01-28T15:39:27Z,Thermosalinograph SBE21,end,,,,41.341637,-71.213455
+en727,2025-01-28T15:39:44Z,Underway Science seawater impeller,stop,,,,41.34211,-71.214098
+en727,2025-01-28T15:45:41Z,Underway Science seawater diaphragm pump,stop,,,,41.351915,-71.226983
+en727,2025-01-28T17:34:29Z,ADCP75,stop,,,,41.421597,-71.417272
+en727,2025-01-28T17:34:58Z,ADCP300,stop,,,,41.421645,-71.417395
+en727,2025-01-28T17:35:24Z,UHDAS,stop,,,,41.421672,-71.41749
+en727,2025-01-28T20:26:06Z,Echosounder12,stop,,,,41.492572,-71.418622
+en727,2025-01-28T20:26:54Z,MeteorologicalSensor,other,,,Met sensors continue to run,41.492513,-71.418602
