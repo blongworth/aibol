@@ -49,6 +49,18 @@ WRITE_ROUTES = {
 BEACON_OK = {"/api/lock/release"}
 
 
+def client_addr(peer: str, forwarded_for: str | None) -> str:
+    """The browser's address, used to name an editor who gave no name.
+
+    Behind the ship box's nginx (taffrail's setup_proxy.sh, at /aibol/) every request
+    comes from 127.0.0.1 and the real address is the last X-Forwarded-For entry.
+    The header is trusted only from the local machine: anyone else could forge it.
+    """
+    if forwarded_for and peer in ("127.0.0.1", "::1"):
+        return forwarded_for.split(",")[-1].strip() or peer
+    return peer
+
+
 class ScheduleHandler(BaseHTTPRequestHandler):
     server_version = "aibol"
 
@@ -140,7 +152,8 @@ class ScheduleHandler(BaseHTTPRequestHandler):
             return
         try:
             if method == "take_lock":
-                result = self.api.take_lock(body, self.client_address[0])
+                addr = client_addr(self.client_address[0], self.headers.get("X-Forwarded-For"))
+                result = self.api.take_lock(body, addr)
             else:
                 result = getattr(self.api, method)(body)
             self._json(HTTPStatus.OK, result)

@@ -185,7 +185,10 @@ sudo systemctl restart aibol
 journalctl -u aibol -f
 ```
 
-If the box uses `ufw`, open the page's port: `sudo ufw allow 8080/tcp`. If
+If the box uses `ufw`, open the page's port: `sudo ufw allow 8080/tcp`. On a box
+that also runs taffrail, its `deploy/sbc/setup_proxy.sh` serves this page at
+`http://<box>/aibol/` (and the map at `/taffrail/`) on port 80; the page uses
+relative URLs, so it works there as well as on port 8080. If
 taffrail serves HTTPS, set `ship_url` to `https://<its TLS hostname>:8090`
 (a certificate for that name does not match `127.0.0.1`).
 

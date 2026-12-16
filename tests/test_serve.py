@@ -4,7 +4,7 @@ import threading
 import httpx
 import pytest
 
-from aibol.web.serve import make_server
+from aibol.web.serve import client_addr, make_server
 
 
 @pytest.fixture
@@ -285,3 +285,32 @@ def test_read_only_server_has_no_api(server):
     url, _ = server
     assert httpx.get(url + "/api/events").status_code == 404
     assert httpx.post(url + "/api/lock", json={"name": "x"}).status_code == 405
+
+
+def test_client_addr_trusts_forwarded_for_only_from_local_proxy():
+    assert client_addr("127.0.0.1", "10.1.2.3") == "10.1.2.3"
+    assert client_addr("::1", "203.0.113.9, 10.1.2.3") == "10.1.2.3"  # nginx appends the peer
+    assert client_addr("127.0.0.1", None) == "127.0.0.1"
+    assert client_addr("10.9.9.9", "10.1.2.3") == "10.9.9.9"  # forged by a client: ignored
+
+
+def test_lock_names_editor_by_forwarded_address(tmp_path):
+    class Api:
+        def take_lock(self, body, addr):
+            self.addr = addr
+            return {"token": "t", "took_over_from": None}
+
+    api = Api()
+    srv = make_server("127.0.0.1", 0, tmp_path, api=api)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        r = httpx.post(
+            f"http://127.0.0.1:{srv.server_port}/api/lock",
+            json={"name": ""},
+            headers={"X-Forwarded-For": "10.1.2.3"},
+        )
+        assert r.status_code == 200
+        assert api.addr == "10.1.2.3"
+    finally:
+        srv.shutdown()
+        srv.server_close()
