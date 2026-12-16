@@ -1,4 +1,4 @@
-"""Ship position and speed from the sharp-tracker HTTP API."""
+"""Ship position and speed from the taffrail HTTP API."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ ShipStatus = Literal["fresh", "stale", "unavailable"]
 
 
 def parse_positions(rows: list[dict]) -> list[Fix]:
-    """sharp-tracker /api/positions rows {t, lat, lon, sog, cog} to fixes."""
+    """taffrail /api/positions rows {t, lat, lon, sog, cog} to fixes."""
     fixes = []
     for r in rows:
         if r.get("t") is None or r.get("lat") is None or r.get("lon") is None:
@@ -130,7 +130,7 @@ def ship_state(
 
 
 class ShipMonitor:
-    """Polls sharp-tracker and keeps the last good state when it cannot be reached."""
+    """Polls taffrail and keeps the last good state when it cannot be reached."""
 
     def __init__(self, client: ShipClient, stale_after_min, window_min, max_speed_kn):
         self.client = client

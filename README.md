@@ -7,7 +7,7 @@ ship's network.
 It combines:
 
 - **your list of upcoming events** (station, event), kept up to date during the cruise;
-- **live ship position and speed** from [sharp-tracker](../sharp-tracker) (`/api/positions`);
+- **live ship position and speed** from [taffrail](https://github.com/blongworth/taffrail) (`/api/positions`);
 - **the live event log** from the shipboard Elog over HTTP, or a CSV export of it;
 - **past cruises' event logs and tracks** from the NES-LTER API v3, cached locally before sailing.
 
@@ -101,7 +101,7 @@ only this cache, so nothing needs the internet at sea.
 Run one long-running service:
 
 ```sh
-uv run aibol run      # polls sharp-tracker and the event log every 60 s, re-predicts on
+uv run aibol run      # polls taffrail and the event log every 60 s, re-predicts on
                       # new events, list edits, or every 5 min; writes out/schedule.json;
                       # serves the page and its edit view on port 8080
 ```

@@ -1,4 +1,4 @@
-"""Great-circle distance. Adapted from sharp-tracker's eta.py."""
+"""Great-circle distance. Adapted from taffrail's eta.py."""
 
 from __future__ import annotations
 

@@ -3,7 +3,7 @@ cruise = "ar110"          # this cruise's id (excluded from history if it is cac
 vessel = "ar"
 
 [sources]
-ship_url = "http://192.168.20.215:8000"   # sharp-tracker; /api/positions is read
+ship_url = "http://127.0.0.1:8090"   # taffrail (same box; else its address); /api/positions is read
 # elog_url = "http://elog.ship.local/api/events"   # shipboard Elog over HTTP, or:
 elog_csv = "elog.csv"                              # a CSV export that is re-read when it changes
 

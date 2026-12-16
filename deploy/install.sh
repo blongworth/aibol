@@ -67,11 +67,8 @@ as_svc sh -c "cd '$APP_DIR' && uv sync --frozen --no-dev --python /usr/bin/pytho
 
 echo "== config"
 if [[ ! -e $CONFIG ]]; then
-  # The example's ship_url is a ship LAN address; on this box taffrail is local.
-  sed 's|^ship_url = .*|ship_url = "http://127.0.0.1:8090"   # taffrail on this box; /api/positions is read|' \
-    "$APP_DIR/aibol.example.toml" > "$CONFIG.tmp"
-  install -m 640 -o root -g "$SVC_USER" "$CONFIG.tmp" "$CONFIG"
-  rm -f "$CONFIG.tmp"
+  # The example's ship_url already points at taffrail on this box.
+  install -m 640 -o root -g "$SVC_USER" "$APP_DIR/aibol.example.toml" "$CONFIG"
   echo "   created $CONFIG from aibol.example.toml: edit it, then: systemctl restart aibol"
 fi
 install -m 755 "$APP_DIR/deploy/aibol-cli.sh" /usr/local/bin/aibol
