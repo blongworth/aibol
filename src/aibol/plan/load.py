@@ -362,21 +362,27 @@ def _match_tows(plan: Plan, log: CruiseLog, radius_nm: float) -> None:
 def _match_departure(
     plan: Plan, log: CruiseLog | None, radius_nm: float, track: Track | None
 ) -> None:
-    """Depart is done when the track shows the ship leaving the port circle after
-    its last fix inside it (that fix's successor gives the departure time), or,
-    without that, when the event log has any activity this cruise."""
+    """Depart is done when the track shows the ship leaving the port circle: a fix
+    inside followed, without a gap, by a fix outside (the latest such exit gives
+    the departure time; returning to port later does not undo it). Without an
+    observed exit, a ship in port now has not departed; otherwise Depart is done
+    when the event log has any activity this cruise."""
     dep = plan.depart
     if dep is None:
         return
     if track:
-        inside = [
-            f for f in track.fixes if distance_nm(f.lat, f.lon, dep.lat, dep.lon) <= radius_nm
-        ]
-        if inside and inside[-1] is not track.fixes[-1]:
-            left = track.departure(inside[-1].time, dep.lat, dep.lon, radius_nm, None)
+        fixes = track.fixes
+        inside = [distance_nm(f.lat, f.lon, dep.lat, dep.lon) <= radius_nm for f in fixes]
+        left = None
+        for i in range(len(fixes) - 1):
+            if inside[i] and not inside[i + 1]:
+                t = track.departure(fixes[i].time, dep.lat, dep.lon, radius_nm, None)
+                if t is not None:
+                    left = t
+        if left is not None:
             dep.state, dep.actual_start = "done", left
             return
-        if inside:
+        if inside[-1]:
             return  # in port now
     if log is not None and any(a.status in ("complete", "in_progress") for a in log.activities):
         dep.state = "done"

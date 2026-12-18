@@ -426,3 +426,31 @@ def test_still_in_port(tmp_path):
     track = _track([(m, 41.5236, -70.6711) for m in range(0, 30, 5)])
     apply_status(plan, process_cruise([], NORM, ST), 1.0, track)
     assert plan.depart.state == "pending"
+
+
+def test_track_gap_at_the_port_edge_is_not_a_departure(tmp_path):
+    plan = load(write(tmp_path, cruise_list(["L1,CTD"])))
+    track = _track([(m, 41.5236, -70.6711) for m in range(0, 30, 5)] + [(90, 41.45, -70.65)])
+    apply_status(plan, process_cruise([], NORM, ST), 1.0, track)
+    assert plan.depart.state == "pending" and plan.depart.actual_start is None
+
+
+def test_track_gap_falls_back_to_the_event_log(tmp_path):
+    plan = load(write(tmp_path, cruise_list(["L1,CTD"])))
+    track = _track([(m, 41.5236, -70.6711) for m in range(0, 30, 5)] + [(90, 41.19, -70.88)])
+    log = process_cruise([ev(95, "CTD911", "deploy", "L1")], NORM, ST)
+    apply_status(plan, log, 1.0, track)
+    assert plan.depart.state == "done" and plan.depart.actual_start is None
+
+
+def test_return_to_port_keeps_the_departure(tmp_path):
+    plan = load(write(tmp_path, cruise_list(["L1,CTD"])))
+    port = (41.5236, -70.6711)
+    track = _track(
+        [(m, *port) for m in range(0, 30, 5)]
+        + [(30, 41.45, -70.65), (35, 41.40, -70.64)]
+        + [(m, *port) for m in range(40, 60, 5)]
+    )
+    apply_status(plan, process_cruise([], NORM, ST), 1.0, track)
+    assert plan.depart.state == "done"
+    assert plan.depart.actual_start == T0 + timedelta(minutes=30)
