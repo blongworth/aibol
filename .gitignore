@@ -12,3 +12,4 @@ wheels/
 # Local data and outputs
 /data/
 /out/
+/cruises/

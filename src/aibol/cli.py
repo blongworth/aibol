@@ -238,6 +238,15 @@ def cmd_backtest(cfg: Config, args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aibol", description=__doc__)
     parser.add_argument(
+        "-C",
+        "--cruise-dir",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help="run in this cruise folder: its aibol.toml is required, and relative paths in "
+        "it (events list, outputs, event log) resolve there",
+    )
+    parser.add_argument(
         "-c",
         "--config",
         type=Path,
@@ -287,6 +296,24 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.cruise_dir is not None:
+        enter_cruise_dir(parser, args)
     cfg = load_config(args.config)
     return args.func(cfg, args) or 0
+
+
+def enter_cruise_dir(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Change into the cruise folder, as `git -C` does. Paths given on the command line
+    (a plan to check, a settings file) are read from there too."""
+    import os
+
+    d = args.cruise_dir
+    if not d.is_dir():
+        parser.error(f"-C {d}: no such cruise folder")
+    os.chdir(d)
+    if args.config is None:
+        if not Path("aibol.toml").is_file():
+            parser.error(f"-C {d}: the cruise folder has no aibol.toml")
+        args.config = Path("aibol.toml")

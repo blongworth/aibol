@@ -1,6 +1,7 @@
 # aibol on a ship box: polls taffrail and the event log, predicts, serves the schedule page.
-# Installed by deploy/install.sh; settings live in /etc/aibol.toml, relative paths in it
-# resolve against /var/lib/aibol.
+# Installed by deploy/install.sh. It runs the cruise named by AIBOL_CRUISE in
+# /etc/default/aibol, from its folder /var/lib/aibol/cruises/<cruise> (settings in its
+# aibol.toml). To change cruises: edit that line, then systemctl restart aibol.
 
 [Unit]
 Description=aibol (cruise schedule predictor)
@@ -12,12 +13,13 @@ After=network-online.target time-sync.target taffrail.service
 Type=simple
 User=aibol
 Group=aibol
+EnvironmentFile=/etc/default/aibol
 WorkingDirectory=/var/lib/aibol
-ExecStart=/opt/aibol/.venv/bin/aibol --config /etc/aibol.toml run
+ExecStart=/opt/aibol/.venv/bin/aibol -C /var/lib/aibol/cruises/${AIBOL_CRUISE} run
 Restart=always
 RestartSec=5
 
-# Hardening: read-only system except the working directory.
+# Hardening: read-only system except the data directory.
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

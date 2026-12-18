@@ -1,4 +1,6 @@
-# Copy to aibol.toml and edit. Every setting has a default; only change what you need.
+# A cruise's settings: copy to <data root>/cruises/<cruise>/aibol.toml and edit (README
+# "Cruise folders"). Run with `aibol -C <data root>/cruises/<cruise> ...`; relative paths
+# below resolve in the cruise folder. Every setting has a default; only change what you need.
 cruise = "ar110"          # this cruise's id (excluded from history if it is cached)
 vessel = "ar"
 
@@ -8,8 +10,8 @@ ship_url = "http://127.0.0.1:8090"   # taffrail (same box; else its address); /a
 elog_csv = "elog.csv"                              # a CSV export that is re-read when it changes
 
 [paths]
-plan = "plan/events.csv"  # the upcoming events list
-history = "data/history"  # cache written by `aibol build-history`
+plan = "events.csv"       # the upcoming events list
+history = "../../data/history"  # cache written by `aibol build-history`, shared by all cruises
 out = "out"               # schedule.json and predictions.parquet
 
 [thresholds]

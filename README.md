@@ -25,7 +25,7 @@ uv sync
 
 ## The upcoming events list
 
-A CSV file (default `plan/events.csv`), one row per activity, in the order you
+A CSV file (`events.csv` in the cruise folder, see "Cruise folders"), one row per activity, in the order you
 plan to do them. Consecutive rows at the same station are one station visit.
 
 | column | required | meaning |
@@ -137,12 +137,49 @@ implied tow speed and warns when it is outside `tow_speed_min_kn` to
 
 ## Running a cruise
 
+### Cruise folders
+
+Cruise data stays out of this repository. It lives under a **data root**, one
+folder per cruise, next to a history cache that all cruises share:
+
+```text
+<data root>/                 /var/lib/aibol on the ship box; any folder on a laptop
+  data/history/              past cruises, from `aibol build-history`
+  cruises/
+    ar106/
+      aibol.toml             this cruise's settings (from aibol.example.toml)
+      events.csv             the upcoming events list
+      out/                   schedule.json and predictions.parquet
+      backups/               earlier versions of events.csv, from the edit view
+      AR106_Cruise_Plan.pdf  anything else for the cruise
+    ar110/
+      ...
+```
+
+`aibol -C <cruise folder> <command>` runs a command for that cruise: it reads
+the folder's `aibol.toml`, and relative paths in it resolve in the folder. The
+example settings use `plan = "events.csv"`, `out = "out"` and
+`history = "../../data/history"`, so a cruise folder works wherever the data
+root is. Old cruises stay where they are, with their predictions, for
+`aibol accuracy`.
+
+To move a cruise between a laptop and the ship box, copy its folder:
+
+```sh
+rsync -a ~/aibol-data/cruises/ar106/ box:/tmp/ar106/       # then, on the box:
+sudo rsync -a --chown=aibol:aibol /tmp/ar106/ /var/lib/aibol/cruises/ar106/
+```
+
+After the cruise, copy it back the same way to keep its `out/`.
+
 ### Before sailing (needs internet)
 
 ```sh
-cp aibol.example.toml aibol.toml   # then set cruise, sources and paths
-uv run aibol build-history         # past NES-LTER cruises -> data/history (about 10 s)
-uv run aibol check-plan            # check plan/events.csv
+mkdir -p ~/aibol-data/cruises/ar110
+cp aibol.example.toml ~/aibol-data/cruises/ar110/aibol.toml   # set cruise and sources
+cp events.csv ~/aibol-data/cruises/ar110/
+uv run aibol -C ~/aibol-data/cruises/ar110 build-history      # -> ~/aibol-data/data/history (about 10 s)
+uv run aibol -C ~/aibol-data/cruises/ar110 check-plan
 ```
 
 `build-history` caches event logs, casts and 1-minute tracks for every
@@ -154,16 +191,17 @@ only this cache, so nothing needs the internet at sea.
 Run one long-running service:
 
 ```sh
-uv run aibol run      # polls taffrail and the event log every 60 s, re-predicts on
+uv run aibol -C ~/aibol-data/cruises/ar110 run
+                      # polls taffrail and the event log every 60 s, re-predicts on
                       # new events, list edits, or every 5 min; writes out/schedule.json;
                       # serves the page and its edit view on port 8080
 ```
 
-`uv run aibol serve` serves a read-only copy of the page from `out/schedule.json`
+`uv run aibol -C <cruise folder> serve` serves a read-only copy of the page from `out/schedule.json`
 (no editing), for example on a second machine that shares the `out` directory.
 
 For a single cycle (for example to test the configuration), use
-`uv run aibol run --once`; it prints the status of every data source.
+`uv run aibol -C <cruise folder> run --once`; it prints the status of every data source.
 
 Open the page from any machine on the ship network:
 
@@ -203,7 +241,7 @@ Open the page from any machine on the ship network:
   - **Checks.** Errors are shown by row, and a draft with errors can't be published.
     If the file was edited by hand after the draft started, publishing lists those
     changes and asks before replacing them. The newest 200 replaced versions are kept
-    in `plan/backups/`. Set `allow_edits = false` under `[run]` to make the page
+    in the cruise folder's `backups/`. Set `allow_edits = false` under `[run]` to make the page
     read-only.
 
 To keep it running after logout, use `launchd` (macOS) or `systemd` (Linux);
@@ -223,20 +261,24 @@ sudo deploy/install.sh
 | path | contents |
 |---|---|
 | `/opt/aibol` | code and `.venv`, built once with the system Python (nothing is downloaded at start-up) |
-| `/var/lib/aibol` | working directory: `plan/events.csv`, `data/history`, `out/`, `elog.csv`; relative paths in the settings resolve here |
-| `/etc/aibol.toml` | settings, created from `aibol.example.toml` on the first install and never overwritten; `ship_url` points at taffrail on the same box (`http://127.0.0.1:8090`) |
-| `/usr/local/bin/aibol` | runs a command as the service does: `sudo aibol check-plan` |
+| `/var/lib/aibol` | the data root: `data/history` and `cruises/<cruise>/` ("Cruise folders") |
+| `/etc/default/aibol` | `AIBOL_CRUISE=<cruise>`: the cruise folder the service runs; created empty on the first install and never overwritten |
+| `/usr/local/bin/aibol` | runs a command as the service does, for the active cruise: `sudo aibol check-plan`; or for another one: `sudo aibol -C ar110 check-plan` |
 
-Then, before sailing (needs internet):
+The example settings' `ship_url` points at taffrail on the same box
+(`http://127.0.0.1:8090`). Then, before sailing (needs internet):
 
 ```sh
-sudo nano /etc/aibol.toml                        # cruise, event log source
-sudo cp events.csv /var/lib/aibol/plan/ && sudo chown aibol: /var/lib/aibol/plan/events.csv
-sudo aibol build-history
-sudo aibol check-plan
+sudo rsync -a --chown=aibol:aibol /tmp/ar110/ /var/lib/aibol/cruises/ar110/   # copied over, see above
+sudo aibol -C ar110 build-history
+sudo aibol -C ar110 check-plan
+sudo sed -i 's/^AIBOL_CRUISE=.*/AIBOL_CRUISE=ar110/' /etc/default/aibol
 sudo systemctl restart aibol
 journalctl -u aibol -f
 ```
+
+Changing cruises is the last three lines: the previous cruise's folder stays in
+`/var/lib/aibol/cruises/`.
 
 If the box uses `ufw`, open the page's port: `sudo ufw allow 8080/tcp`. On a box
 that also runs taffrail, its `deploy/sbc/setup_proxy.sh` serves this page at
@@ -248,7 +290,7 @@ taffrail serves HTTPS, set `ship_url` to `https://<its TLS hostname>:8090`
 ### After the cruise
 
 ```sh
-uv run aibol accuracy      # predicted vs actual start times, by lead time
+uv run aibol -C ~/aibol-data/cruises/ar110 accuracy   # predicted vs actual start times, by lead time
 ```
 
 ## What the times mean

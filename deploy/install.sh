@@ -7,16 +7,17 @@
 #
 # Layout:
 #   /opt/aibol              code + .venv (owned by aibol, read-only to the service)
-#   /var/lib/aibol          working directory: plan/, data/history, out/, elog.csv (aibol's home)
-#   /etc/aibol.toml         settings (root:aibol 640; never overwritten)
-#   /usr/local/bin/aibol    runs aibol as the aibol user in /var/lib/aibol with /etc/aibol.toml
+#   /var/lib/aibol          data root (aibol's home): data/history (shared cache) and
+#                           cruises/<cruise>/ (aibol.toml, events.csv, out/, ...), one per cruise
+#   /etc/default/aibol      AIBOL_CRUISE=<cruise>: the cruise the service runs (never overwritten)
+#   /usr/local/bin/aibol    runs aibol as the aibol user for the active cruise (or -C <cruise>)
 set -euo pipefail
 
 REPO_URL=${REPO_URL:-https://github.com/blongworth/aibol.git}
 REF=${REF:-main}
 APP_DIR=/opt/aibol
 DATA_DIR=/var/lib/aibol
-CONFIG=/etc/aibol.toml
+ACTIVE=/etc/default/aibol
 SVC_USER=aibol
 
 if [[ $EUID -ne 0 ]]; then
@@ -43,7 +44,7 @@ echo "== user and directories"
 if ! id "$SVC_USER" >/dev/null 2>&1; then
   useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin "$SVC_USER"
 fi
-install -d -o "$SVC_USER" -g "$SVC_USER" "$DATA_DIR" "$DATA_DIR/plan" "$DATA_DIR/data" "$DATA_DIR/out"
+install -d -o "$SVC_USER" -g "$SVC_USER" "$DATA_DIR" "$DATA_DIR/data" "$DATA_DIR/cruises"
 install -d -o "$SVC_USER" -g "$SVC_USER" "$APP_DIR"
 
 echo "== code ($REF)"
@@ -65,11 +66,15 @@ if [[ ! -x $DATA_DIR/.local/bin/uv ]]; then
 fi
 as_svc sh -c "cd '$APP_DIR' && uv sync --frozen --no-dev --python /usr/bin/python3"
 
-echo "== config"
-if [[ ! -e $CONFIG ]]; then
-  # The example's ship_url already points at taffrail on this box.
-  install -m 640 -o root -g "$SVC_USER" "$APP_DIR/aibol.example.toml" "$CONFIG"
-  echo "   created $CONFIG from aibol.example.toml: edit it, then: systemctl restart aibol"
+echo "== active cruise"
+if [[ ! -e $ACTIVE ]]; then
+  printf '%s\n' "# The cruise aibol runs: a folder in $DATA_DIR/cruises. Change it, then:" \
+    "#   systemctl restart aibol" "AIBOL_CRUISE=" >"$ACTIVE"
+  echo "   created $ACTIVE"
+fi
+if [[ -e /etc/aibol.toml ]]; then
+  echo "   note: /etc/aibol.toml is no longer read; each cruise folder has its own aibol.toml" \
+    "(README \"Cruise folders\")"
 fi
 install -m 755 "$APP_DIR/deploy/aibol-cli.sh" /usr/local/bin/aibol
 
@@ -81,7 +86,12 @@ systemctl restart aibol.service
 
 echo "== done"
 systemctl --no-pager --lines=5 status aibol.service || true
-port=$(grep -E '^port *=' "$CONFIG" | grep -oE '[0-9]+' | head -1 || true)
-echo "schedule: http://$(hostname).local:${port:-8080}  (wall screen: add #display)"
-[[ -e $DATA_DIR/plan/events.csv ]] || echo "next: put the events list in $DATA_DIR/plan/events.csv"
+cruise=$(sed -n 's/^AIBOL_CRUISE=//p' "$ACTIVE")
+if [[ -z $cruise || ! -e $DATA_DIR/cruises/$cruise/aibol.toml ]]; then
+  echo "next: copy a cruise folder to $DATA_DIR/cruises/<cruise>/ (with its aibol.toml)," \
+    "set AIBOL_CRUISE in $ACTIVE, then: systemctl restart aibol"
+else
+  port=$(grep -E '^port *=' "$DATA_DIR/cruises/$cruise/aibol.toml" | grep -oE '[0-9]+' | head -1 || true)
+  echo "cruise $cruise; schedule: http://$(hostname).local:${port:-8080}  (wall screen: add #display)"
+fi
 [[ -d $DATA_DIR/data/history ]] || echo "next (needs internet): sudo aibol build-history"
