@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from aibol.plan.models import Plan
-from aibol.predict.simulate import PredEvent, summarize
+from aibol.plan.models import Plan, PlanRow
+from aibol.predict.simulate import PredEvent, TowRuns, summarize
 
 LABELS = {
     "history": None,
@@ -59,6 +60,53 @@ class ScheduleInputs:
     round_min: int = 5  # the page rounds displayed times to this many minutes
 
 
+def _median(xs: list[float]) -> float:
+    return sorted(xs)[len(xs) // 2]
+
+
+def _planned_tow(r: PlanRow) -> dict:
+    return {
+        "start_station": r.station,
+        "end_station": r.end_station,
+        "end_lat": r.end_lat,
+        "end_lon": r.end_lon,
+        "planned_end_time": iso(r.end_time),
+        "planned_length_min": r.duration_min,
+        "deploy_min": r.deploy_min,
+        "recover_min": r.recover_min,
+    }
+
+
+def tow_entry(ev: PredEvent, now: datetime) -> dict:
+    """What the runs say about one tow: what ended it, where, and its handling times.
+
+    `ended_by` is the end condition reached first in most runs (station, time,
+    length or none); `ended_by_share` gives the share of runs for each. The stop
+    position is that of the run with the median distance covered.
+    """
+    tr: TowRuns = ev.tow
+    out = _planned_tow(ev.row)
+    n = len(tr.ended_by)
+    counts = Counter(tr.ended_by)
+    ended_by = counts.most_common(1)[0][0] if n else None
+    order = sorted(range(n), key=lambda i: tr.covered_nm[i])
+    mid = order[n // 2] if n else None
+    in_water = [s + tr.deploy_min for s in ev.starts]
+    out_of_water = [e - tr.recover_min for e in ev.ends]
+    out |= {
+        "ended_by": ended_by,
+        "ended_by_share": {k: round(v / n, 3) for k, v in counts.most_common()},
+        "reaches_end_station": bool(tr.end_station) and ended_by == "station",
+        "water_min": round(_median(tr.water_min), 1) if n else None,
+        "covered_nm": round(tr.covered_nm[mid], 1) if mid is not None else None,
+        "stop_lat": round(tr.stop_lat[mid], 4) if mid is not None else None,
+        "stop_lon": round(tr.stop_lon[mid], 4) if mid is not None else None,
+        "in_water": iso(summarize(in_water, now)[0]) if n else None,
+        "out_of_water": iso(summarize(out_of_water, now)[0]) if n else None,
+    }
+    return out
+
+
 def _gate(basis: str, stale: bool) -> tuple[bool, str | None]:
     """(show interval?, label)."""
     if stale:
@@ -93,6 +141,7 @@ def build_schedule(inp: ScheduleInputs) -> dict:
                         "expected_start": iso(r.expected_start),
                         "manual_weight": None,
                         "notes": r.notes,
+                        "tow": _planned_tow(r) if r.tow else None,
                     }
                 )
     for ev in inp.events:
@@ -124,6 +173,7 @@ def build_schedule(inp: ScheduleInputs) -> dict:
                 "expected_start": iso(ev.row.expected_start) if ev.row else None,
                 "manual_weight": (None if ev.manual_weight is None else round(ev.manual_weight, 2)),
                 "notes": "; ".join([*ev.notes, (ev.row.notes if ev.row else "")]).strip("; "),
+                "tow": tow_entry(ev, inp.now) if ev.tow is not None else None,
             }
         )
     return {

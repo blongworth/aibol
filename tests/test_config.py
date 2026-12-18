@@ -47,3 +47,15 @@ def test_round_min(tmp_path: Path):
     f.write_text("[display]\nround_min = 7\n")
     with pytest.raises(ValidationError, match="divide 60"):
         load_config(f)
+
+
+def test_tow_speed_defaults():
+    th = Config().thresholds
+    assert (th.tow_speed_min_kn, th.tow_speed_max_kn) == (1.5, 7.0)
+
+
+def test_tow_speed_range_must_be_increasing(tmp_path: Path):
+    f = tmp_path / "aibol.toml"
+    f.write_text("[thresholds]\ntow_speed_min_kn = 5\ntow_speed_max_kn = 5\n")
+    with pytest.raises(ValidationError, match="tow_speed_min_kn"):
+        load_config(f)

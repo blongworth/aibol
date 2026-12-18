@@ -25,6 +25,7 @@ from aibol.events.visits import (
 )
 from aibol.history import load_history
 from aibol.model.durations import DurationModel
+from aibol.model.tows import TowSpeedModel
 from aibol.model.transit import TransitModel
 from aibol.plan.load import PlanWatcher, apply_status
 from aibol.plan.models import Plan
@@ -46,6 +47,7 @@ class Snapshot:
     durations: DurationModel
     transit: TransitModel
     ship: ShipState  # position and speed the prediction starts from
+    tows: TowSpeedModel
 
 
 def _say(msg: str) -> None:
@@ -89,7 +91,9 @@ class Runner:
         self.hist_legs = [
             leg
             for lg in history.values()
-            for leg in transit_legs(lg.visits, self.stations, th.station_radius_nm)
+            for leg in transit_legs(
+                lg.visits, self.stations, th.station_radius_nm, activities=lg.activities
+            )
         ]
         self.ship = ship or ShipMonitor(
             ShipClient(cfg.sources.ship_url, cfg.sources.timeout_s),
@@ -155,14 +159,24 @@ class Runner:
         )
         transit = TransitModel(
             self.hist_legs,
-            transit_legs(log.visits, self.stations, th.station_radius_nm),
+            transit_legs(
+                log.visits, self.stations, th.station_radius_nm, activities=log.activities
+            ),
             th.min_samples,
             cfg.model.current_weight,
             cfg.model.default_transit_kn,
             th.stopped_kn,
             th.max_speed_kn,
         )
-        return Snapshot(now, log, cur, durations, transit, ship)
+        tows = TowSpeedModel.build(
+            self.hist_acts,
+            log.activities,
+            th.min_samples,
+            cfg.model.current_weight,
+            th.tow_speed_min_kn,
+            th.tow_speed_max_kn,
+        )
+        return Snapshot(now, log, cur, durations, transit, ship, tows)
 
     def _schedule(self, plan: Plan | None, plan_errors: list[str], snap: Snapshot) -> dict:
         cfg, th = self.cfg, self.cfg.thresholds
@@ -170,7 +184,7 @@ class Runner:
         durations, transit = snap.durations, snap.transit
         pred = []
         if plan is not None:
-            apply_status(plan, log)
+            apply_status(plan, log, th.station_radius_nm)
             start = StartState(now, cur.station, ship.lat, ship.lon, ship.sog_smoothed_kn)
             pred = simulate(
                 plan,
@@ -182,6 +196,7 @@ class Runner:
                 cfg.model.seed,
                 cfg.model.manual_full_h,
                 cfg.model.manual_zero_h,
+                snap.tows,
             )
         schedule = build_schedule(
             ScheduleInputs(
@@ -201,8 +216,8 @@ class Runner:
                     "activity_since": iso(cur.activity.start) if cur.activity else None,
                     "last_station": cur.last_visit.station if cur.last_visit else None,
                 },
-                notes=self._notes(log, durations),
-                model=self._model_summary(plan, durations, transit),
+                notes=self._notes(log, durations, snap.tows),
+                model=self._model_summary(plan, durations, transit, snap.tows),
                 page={
                     "refresh_s": cfg.run.poll_s,
                     "schedule_stale_min": th.schedule_stale_min,
@@ -273,7 +288,7 @@ class Runner:
             "status": s.status,
         }
 
-    def _notes(self, log: CruiseLog, durations: DurationModel) -> list[str]:
+    def _notes(self, log: CruiseLog, durations: DurationModel, tows: TowSpeedModel) -> list[str]:
         notes = list(self.notes_static)
         for f in self.ship.state.flagged[-5:]:
             notes.append(f"position fix at {iso(f.fix.time)} ignored: {f.reason}")
@@ -287,9 +302,14 @@ class Runner:
         for x in durations.excluded:
             if x.cruise == self.cfg.cruise:
                 notes.append(f"{x.activity} {iso(x.start)}: duration not used ({x.reason})")
+        for x in tows.excluded:
+            if x.cruise == self.cfg.cruise:
+                notes.append(f"{x.activity} tow {iso(x.start)}: speed not used ({x.reason})")
         return notes
 
-    def _model_summary(self, plan, durations: DurationModel, transit: TransitModel) -> dict:
+    def _model_summary(
+        self, plan, durations: DurationModel, transit: TransitModel, tows: TowSpeedModel
+    ) -> dict:
         acts = sorted({r.activity for r in plan.rows if r.blocking}) if plan else []
         planned = {r.activity: r.duration_min for r in plan.rows if r.duration_min} if plan else {}
         return {
@@ -302,7 +322,9 @@ class Runner:
                 "legs_current_cruise": transit.n_current,
                 "median_kn": round(transit.median_kn, 2),
                 "basis": "history" if transit.has_history else "plan-based",
+                "legs_with_tow_left_out": transit.n_tow_legs,
             },
+            "tow_speed": tows.summary(),
         }
 
     def check_plan(self, now: datetime | None = None) -> bool:

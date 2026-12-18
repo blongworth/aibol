@@ -60,7 +60,7 @@ def cmd_check_plan(cfg: Config, args: argparse.Namespace) -> int:
             log = process_cruise(
                 src.events, names, stations, None, cfg.thresholds.station_radius_nm
             )
-            apply_status(plan, log)
+            apply_status(plan, log, cfg.thresholds.station_radius_nm)
             note = f"statuses matched against {len(src.events)} logged events"
     print(f"{path}: {len(plan.rows)} rows in {len(plan.visits)} station visits; {note}")
     print(f"{'row':>4}  {'station':<10} {'event':<28} {'duration':>9}  state")
@@ -68,9 +68,51 @@ def cmd_check_plan(cfg: Config, args: argparse.Namespace) -> int:
         event = r.activity if r.mapped else f"{r.event} (unmapped)"
         dur = f"{r.duration_min:g} min" if r.duration_min else ""
         print(f"{r.row:>4}  {r.station:<10} {event:<28} {dur:>9}  {r.state}")
+        if r.tow:
+            line, warning = tow_line(r, cfg)
+            print(f"{'':>6}{line}")
+            if warning:
+                plan.warnings.append(warning)
     for w in plan.warnings:
         print(f"  warning: {w}")
     return 0
+
+
+def tow_line(r, cfg: Config) -> tuple[str, str | None]:
+    """A tow row as start → end with distance and end conditions, and a speed warning."""
+    from zoneinfo import ZoneInfo
+
+    from aibol.geo import distance_nm
+
+    th = cfg.thresholds
+    ends, warning, parts = [], None, []
+    if r.end_station:
+        d = distance_nm(r.lat, r.lon, r.end_lat, r.end_lon)
+        parts.append(f"tow {r.station} → {r.end_station}, {d:.1f} nm")
+        ends.append(r.end_station)
+    else:
+        parts.append(f"tow at {r.station} (no end station: ends where it started)")
+    if r.end_time:
+        local = r.end_time.astimezone(ZoneInfo(cfg.display.timezone))
+        ends.append(f"{local:%Y-%m-%d %H:%M}")
+    if r.duration_min:
+        ends.append(f"after {r.duration_min:g} min")
+    if not ends:
+        parts.append("no end condition: no estimate")
+    elif len(ends) == 1:
+        parts.append(f"ends at {ends[0]}" if not ends[0].startswith("after") else f"ends {ends[0]}")
+    else:
+        parts.append("ends at " + " or ".join(ends) + ", whichever comes first")
+    if r.end_station and r.duration_min:
+        speed = d / (r.duration_min / 60)
+        parts.append(f"planned speed {speed:.1f} kn")
+        if not th.tow_speed_min_kn <= speed <= th.tow_speed_max_kn:
+            warning = (
+                f"row {r.row}: planned tow speed {speed:.1f} kn ({d:.1f} nm in "
+                f"{r.duration_min:g} min) is outside the plausible "
+                f"{th.tow_speed_min_kn:g}-{th.tow_speed_max_kn:g} kn"
+            )
+    return "; ".join(parts), warning
 
 
 def _urls(cfg: Config, edits: str) -> None:
@@ -184,6 +226,11 @@ def cmd_backtest(cfg: Config, args: argparse.Namespace) -> int:
         )
         title = f"{cruise}: predicted vs actual activity starts, every {args.every_h:g} h"
         print(format_report(report(outcomes), title))
+        tows = [o for o in outcomes if (rule := names.rules.get(o.activity)) and rule.tow]
+        if tows:
+            kinds = ", ".join(sorted({o.activity for o in tows}))
+            print()
+            print(format_report(report(tows), f"{cruise}: tows only ({kinds})"))
         print()
     return status
 

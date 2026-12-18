@@ -110,6 +110,7 @@ def test_draft_does_not_change_published_until_publish(editing):
     token = lock(api).json()["token"]
     got = httpx.get(f"{api}/events").json()
     assert got["draft"] is None and got["lock"]["name"] == "Ann"
+    assert {"stingray", "sting ray"} <= set(got["tow_events"]) and "ctd" not in got["tow_events"]
     rows = got["published"]["rows"][::-1] + [{"station": "L6", "event": "CTD"}]
     rows[1]["expected_start"] = "2026-11-20T22:00"  # local, America/New_York
     r = httpx.put(f"{api}/draft", json={"token": token, "rows": rows})
@@ -128,7 +129,7 @@ def test_draft_does_not_change_published_until_publish(editing):
     assert r.status_code == 200, r.text
     text = plan.read_text()
     assert text.splitlines()[1].split(",")[1:3] == ["L5", "IKMT"]
-    assert ",2026-11-21T03:00Z," in text and text.strip().endswith("L6,CTD,,,,,,")
+    assert ",2026-11-21T03:00Z," in text and text.strip().endswith("L6,CTD,,,,,,,,,,")
     assert published == [1]
     ed = httpx.get(f"{api}/editing").json()
     assert ed["draft"] is None and ed["edited_by"] == "Ann" and ed["edited_at"]
@@ -232,7 +233,7 @@ def test_done_skips_draft(editing):
     ids = httpx.put(f"{api}/draft", json={"token": token, "rows": rows[::-1]}).json()["ids"]
     r = httpx.post(f"{api}/status", json={"token": token, "id": ids[0], "done": True})
     assert r.json() == {"published": True} and published == [1]
-    assert f"{ids[0]},L5,IKMT,,,,done" in plan.read_text()  # published at once ...
+    assert f"{ids[0]},L5,IKMT,,,,,,,,done" in plan.read_text()  # published at once ...
     assert plan.read_text().index("L1") < plan.read_text().index("L5")  # ... and nothing else
     draft = httpx.get(f"{api}/events").json()["draft"]
     assert draft["rows"][0]["status"] == "done" and not draft["base_changed"]

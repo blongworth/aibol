@@ -103,7 +103,7 @@ def test_free_text_station_assigned_to_visit():
     assert [v.station for v in log.visits] == ["L5"]
 
 
-def test_overlapping_logs_keep_non_blocking_out_of_visits():
+def test_tows_are_kept_out_of_visits():
     log = process_cruise(
         [
             ev(0, "Sting Ray", "deploy towed", "L4"),
@@ -115,7 +115,7 @@ def test_overlapping_logs_keep_non_blocking_out_of_visits():
     )
     assert [v.station for v in log.visits] == ["L5"]
     tow = next(a for a in log.activities if a.activity == "Sting Ray")
-    assert tow.duration_min == 60 and not tow.blocking
+    assert tow.duration_min == 60 and tow.tow and tow.blocking
 
 
 # --- en727 fixture -------------------------------------------------------
@@ -166,3 +166,122 @@ def test_en727_nothing_in_progress_at_end(en727):
     assert cur.station is None
     assert cur.in_progress == []
     assert en727.unmapped == set()
+
+
+# --- tows in the mapping table -------------------------------------------
+
+
+def test_sting_ray_is_a_tow():
+    rule = NORM.rules["Sting Ray"]
+    assert rule.tow and rule.blocking
+    assert rule.deploy_min == 30 and rule.recover_min == 30
+
+
+def _table(tmp_path, body):
+    p = tmp_path / "instruments.yaml"
+    p.write_text(
+        "activities:\n  Towy:\n    names: [Towy]\n    pairing: deploy-recover\n"
+        + body
+        + "actions:\n  deploy: [deploy]\n  recover: [recover]\n"
+    )
+    return p
+
+
+def test_tow_rule_loads(tmp_path):
+    n = Normalizer.from_yaml(
+        _table(tmp_path, "    blocking: true\n    tow: true\n    deploy_min: 20\n")
+    )
+    r = n.rules["Towy"]
+    assert r.tow and r.deploy_min == 20 and r.recover_min == 0
+
+
+def test_non_blocking_tow_rejected(tmp_path):
+    with pytest.raises(ValueError, match="must be blocking"):
+        Normalizer.from_yaml(_table(tmp_path, "    blocking: false\n    tow: true\n"))
+
+
+def test_negative_allowance_rejected(tmp_path):
+    with pytest.raises(ValueError, match="recover_min must not be negative"):
+        Normalizer.from_yaml(
+            _table(tmp_path, "    blocking: true\n    tow: true\n    recover_min: -5\n")
+        )
+
+
+# --- tows in the event log -----------------------------------------------
+
+
+def _tow(minutes, action, lat, lon, station=None):
+    return Event(T0 + timedelta(minutes=minutes), "Sting Ray", action, station, None, lat, lon)
+
+
+def test_transect_tow_has_start_and_end_stations():
+    l15, l45 = ST.lookup("L1.5"), ST.lookup("L4.5")
+    log = process_cruise(
+        [_tow(0, "deploy towed", l15.lat, l15.lon), _tow(480, "recover", l45.lat, l45.lon)],
+        NORM,
+        ST,
+    )
+    [tow] = log.activities
+    assert (tow.station, tow.end_station) == ("L1.5", "L4.5")
+    assert (tow.end_lat, tow.end_lon) == (l45.lat, l45.lon)
+    assert tow.duration_min == 480 and tow.status == "complete"
+    assert log.visits == []
+
+
+def test_tow_ending_away_from_stations_keeps_position():
+    l15 = ST.lookup("L1.5")
+    log = process_cruise(
+        [_tow(0, "deploy towed", l15.lat, l15.lon), _tow(300, "recover", 39.0, -69.0)],
+        NORM,
+        ST,
+    )
+    [tow] = log.activities
+    assert tow.end_station is None
+    assert (tow.end_lat, tow.end_lon) == (39.0, -69.0)
+
+
+def test_tow_between_station_visits():
+    l11, l6 = ST.lookup("L11"), ST.lookup("L6")
+    log = process_cruise(
+        [
+            ev(0, "CTD911", "deploy", "L11"),
+            ev(60, "CTD911", "recover", "L11"),
+            _tow(90, "deploy towed", l11.lat, l11.lon),
+            _tow(570, "recover", l6.lat, l6.lon),
+            ev(600, "CTD911", "deploy", "L6"),
+            ev(660, "CTD911", "recover", "L6"),
+        ],
+        NORM,
+        ST,
+    )
+    assert [v.station for v in log.visits] == ["L11", "L6"]
+    tow = next(a for a in log.activities if a.tow)
+    assert (tow.station, tow.end_station) == ("L11", "L6")
+
+
+def test_tow_in_progress_has_no_current_station():
+    l11 = ST.lookup("L11")
+    log = process_cruise(
+        [
+            ev(0, "CTD911", "deploy", "L11"),
+            ev(60, "CTD911", "recover", "L11"),
+            _tow(90, "deploy towed", l11.lat, l11.lon),
+        ],
+        NORM,
+        ST,
+    )
+    cur = current_status(log, ST, l11.lat - 0.3, l11.lon)
+    assert cur.station is None
+    assert cur.tow is not None and cur.activity.activity == "Sting Ray"
+    assert cur.activity.start == T0 + timedelta(minutes=90)
+    assert cur.activity.station == "L11"
+
+
+def test_recovered_tow_is_not_current():
+    l11, l6 = ST.lookup("L11"), ST.lookup("L6")
+    log = process_cruise(
+        [_tow(0, "deploy towed", l11.lat, l11.lon), _tow(480, "recover", l6.lat, l6.lon)],
+        NORM,
+        ST,
+    )
+    assert current_status(log, ST, l6.lat, l6.lon).tow is None

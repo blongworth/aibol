@@ -28,6 +28,18 @@ class PlanRow:
     actual_start: datetime | None = None
     actual_end: datetime | None = None
     uid: str = ""  # stable id from the file's `id` column; empty: `r<row>`
+    tow: bool = False  # a tow: blocks the ship and moves it toward its end station
+    end_station: str | None = None  # tows: where the tow line ends (None: stays at its start)
+    end_lat: float | None = None
+    end_lon: float | None = None
+    end_time: datetime | None = None  # tows: planned stop time (UTC)
+    deploy_min: float = 0.0  # tows: handling before and after the time in the water
+    recover_min: float = 0.0
+
+    @property
+    def end_conditions(self) -> bool:
+        """True when a tow has something to end it: an end station, an end time or a length."""
+        return bool(self.end_station or self.end_time or self.duration_min)
 
     @property
     def id(self) -> str:
@@ -41,6 +53,19 @@ class PlanVisit:
     lon: float
     rows: list[PlanRow]
 
+    @property
+    def tow(self) -> PlanRow | None:
+        """The tow that ends this visit, if any."""
+        return self.rows[-1] if self.rows[-1].tow else None
+
+    @property
+    def end_position(self) -> tuple[float, float]:
+        """Where the ship is when the visit ends, if every tow reaches its end station."""
+        t = self.tow
+        if t is not None and t.end_lat is not None:
+            return t.end_lat, t.end_lon
+        return self.lat, self.lon
+
 
 @dataclass
 class Plan:
@@ -51,10 +76,14 @@ class Plan:
 
     @property
     def visits(self) -> list[PlanVisit]:
-        """Consecutive rows at the same station form one visit."""
+        """Consecutive rows at the same station form one visit.
+
+        A tow ends its visit: it joins the visit before it when it starts at that
+        station, and the next row starts a new visit even at the same station.
+        """
         out: list[PlanVisit] = []
         for r in self.rows:
-            if out and out[-1].station == r.station:
+            if out and out[-1].station == r.station and out[-1].tow is None:
                 out[-1].rows.append(r)
             else:
                 out.append(PlanVisit(r.station, r.lat, r.lon, [r]))

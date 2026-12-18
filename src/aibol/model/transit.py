@@ -23,8 +23,10 @@ class LegDraw:
 class TransitModel:
     """Speed distribution from observed station-to-station legs.
 
-    Legs include whatever slowed the ship between stations (towing, underway
-    sampling), so the spread reflects real transits, not just cruising speed.
+    Legs include whatever slowed the ship between stations (underway sampling,
+    weather), so the spread reflects real transits, not just cruising speed.
+    Legs with a tow in them are left out (counted in `n_tow_legs`): tows are
+    predicted on their own.
     """
 
     def __init__(
@@ -37,6 +39,9 @@ class TransitModel:
         stopped_kn: float = 1.0,
         max_speed_kn: float = 20.0,
     ):
+        self.n_tow_legs = sum(lg.during_tow for lg in [*history, *current])
+        history = [lg for lg in history if not lg.during_tow]
+        current = [lg for lg in current if not lg.during_tow]
         legs = [(lg.speed_kn, 1.0) for lg in history] + [
             (lg.speed_kn, current_weight) for lg in current
         ]

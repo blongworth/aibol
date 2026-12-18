@@ -4,8 +4,14 @@
 #   names     raw instrument names (event log) and event names (events list)
 #   pairing   deploy-recover | start-stop | instant
 #   infer_end true when the gear often logs no end event (end is inferred)
-#   blocking  true when it uses ship time on station; false when it runs while
-#             the ship does other things (towed gear, incubations, underway samples)
+#   blocking  true when it uses ship time; false when it runs while the ship
+#             does other things (incubations, underway samples)
+#   tow       true for gear towed along a line from a start to an end station
+#             (Sting Ray): it takes all the ship's time and moves the ship.
+#             A tow must be blocking.
+#   deploy_min, recover_min
+#             tows only: handling minutes before the tow goes in the water and
+#             after it comes out, added to the time in the water
 #
 # Instruments under `ignore` are logged but are not scheduled activities
 # (continuous sensors, housekeeping). They are not reported as unmapped.
@@ -51,7 +57,10 @@ activities:
   Sting Ray:
     names: [Sting Ray, Stingray]
     pairing: deploy-recover
-    blocking: false
+    blocking: true
+    tow: true
+    deploy_min: 30
+    recover_min: 30
   Incubation C13:
     names: [Incubation C13]
     pairing: start-stop

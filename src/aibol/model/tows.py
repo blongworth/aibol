@@ -1,0 +1,132 @@
+"""Tow speed: start-to-end distance over time in the water, from past and current tows.
+
+A tow's speed made good (knots) is the steady quantity: tow lengths vary with the
+plan (2-11 h on past cruises), while transect tows run at a similar speed. Tows
+that cannot give a speed, or give an implausible one, are listed with a reason.
+"""
+
+from __future__ import annotations
+
+import bisect
+import itertools
+import random
+from dataclasses import dataclass, field
+
+from aibol.events.activities import Activity
+from aibol.geo import distance_nm
+from aibol.model.durations import Excluded, weighted_quantile
+
+MIN_TOW_MIN = 60.0  # shorter tows are aborted or test deployments
+MIN_TOW_NM = 2.0  # less than this is an adaptive tow or a station hold, not a transect
+
+
+@dataclass
+class TowSample:
+    speed_kn: float
+    distance_nm: float
+    minutes: float
+    current: bool
+    cruise: str | None = None
+
+
+def _add(
+    a: Activity,
+    current: bool,
+    min_kn: float,
+    max_kn: float,
+    samples: list[TowSample],
+    excluded: list[Excluded],
+) -> None:
+    minutes = a.duration_min
+    reason, dist = None, None
+    if a.lat is None or a.lon is None:
+        reason = "missing a start position"
+    elif a.end_lat is None or a.end_lon is None:
+        reason = "missing an end position"
+    elif minutes is None or minutes < MIN_TOW_MIN:
+        reason = f"shorter than {MIN_TOW_MIN:g} min"
+    else:
+        dist = distance_nm(a.lat, a.lon, a.end_lat, a.end_lon)
+        if dist < MIN_TOW_NM:
+            reason = f"too short a distance for a transect tow ({dist:.1f} nm)"
+        else:
+            speed = dist / (minutes / 60)
+            if not min_kn <= speed <= max_kn:
+                reason = f"speed {speed:.1f} kn outside {min_kn:g}-{max_kn:g} kn"
+    if reason:
+        excluded.append(Excluded(a.activity, a.cruise, a.start, a.end, minutes, reason))
+        return
+    samples.append(TowSample(dist / (minutes / 60), dist, minutes, current, a.cruise))
+
+
+@dataclass
+class TowSpeedModel:
+    samples: list[TowSample] = field(default_factory=list)
+    excluded: list[Excluded] = field(default_factory=list)
+    min_samples: int = 5
+    current_weight: float = 3.0
+    _speeds: list[float] = field(default_factory=list, repr=False)
+    _weights: list[float] = field(default_factory=list, repr=False)
+    _cum: list[float] = field(default_factory=list, repr=False)
+
+    def __post_init__(self):
+        self._speeds = [s.speed_kn for s in self.samples]
+        self._weights = [self.current_weight if s.current else 1.0 for s in self.samples]
+        self._cum = list(itertools.accumulate(self._weights))
+
+    @classmethod
+    def build(
+        cls,
+        history: list[Activity],
+        current: list[Activity],
+        min_samples: int = 5,
+        current_weight: float = 3.0,
+        min_kn: float = 1.5,
+        max_kn: float = 7.0,
+    ) -> TowSpeedModel:
+        samples: list[TowSample] = []
+        excluded: list[Excluded] = []
+        for acts, is_current in ((history, False), (current, True)):
+            for a in acts:
+                if a.tow and a.status == "complete":
+                    _add(a, is_current, min_kn, max_kn, samples, excluded)
+        return cls(samples, excluded, min_samples, current_weight)
+
+    @property
+    def has_history(self) -> bool:
+        return len(self.samples) >= self.min_samples
+
+    @property
+    def median_kn(self) -> float | None:
+        return self.quantile(0.5)
+
+    def quantile(self, q: float) -> float | None:
+        if not self.has_history:
+            return None
+        return weighted_quantile(self._speeds, self._weights, q)
+
+    def draw(self, rng: random.Random) -> float:
+        """One tow speed in knots. Only valid when has_history."""
+        i = bisect.bisect_left(self._cum, rng.random() * self._cum[-1])
+        return self._speeds[min(i, len(self._speeds) - 1)]
+
+    def summary(self) -> dict:
+        def r(v):
+            return None if v is None else round(v, 2)
+
+        return {
+            "n": len(self.samples),
+            "n_current": sum(s.current for s in self.samples),
+            "basis": "history" if self.has_history else "no-estimate",
+            "median_kn": r(self.median_kn),
+            "p10_kn": r(self.quantile(0.1)),
+            "p90_kn": r(self.quantile(0.9)),
+            "excluded": [
+                {
+                    "cruise": x.cruise,
+                    "start": x.start.isoformat() if x.start else None,
+                    "reason": x.reason,
+                }
+                for x in self.excluded
+            ],
+        }

@@ -36,6 +36,9 @@ plan to do them. Consecutive rows at the same station are one station visit.
 | `duration_min` | no | Planned duration in minutes, used when there is not enough history for this activity. |
 | `status` | no | `done` or `skip`. Rows are also marked done automatically when the event log shows them. |
 | `expected_start` | no | Your own estimate of when the activity will start, e.g. `2026-11-20 22:00` (display time zone) or `2026-11-21T03:00Z`. See "Expected start times" below. |
+| `end_station` | tows only | Where the tow line ends (and which way it runs). A station name, or any name with `end_latitude`/`end_longitude`. Empty: the tow ends where it started. See "Tows" below. |
+| `end_latitude`, `end_longitude` | tows only, for an end point not in the station list | Decimal degrees. |
+| `end_time` | tows only | When the tow is planned to stop, written like `expected_start`. |
 | `notes` | no | Free text. |
 | `id` | no | Stable row id, filled in when the list is saved from the edit view; leave it alone. Predictions and `aibol accuracy` follow it when rows are reordered. Rows without one are named by their row number. |
 
@@ -81,6 +84,56 @@ examples/events.csv: 12 rows in 6 station visits; statuses from the status colum
 
 When an event log source is configured, `check-plan` also reads it and shows
 which rows it has already marked done or in progress.
+
+### Tows
+
+Some gear is towed along a line from one station toward another: a Sting Ray
+tow (`Stingray` in the list) takes all of the ship's time while it is in the
+water and leaves the ship somewhere else. The mapping table marks such gear
+`tow: true`, with handling allowances before and after (`deploy_min`,
+`recover_min`, 30 minutes each for Sting Ray).
+
+A tow row can say how the tow ends in three ways, and the tow stops at
+**whichever comes first**:
+
+- `end_station`: arriving there. The time comes from the distance and the tow
+  speed of past tows (about 4.4 kn).
+- `end_time`: a clock time. If the tow starts late, it is shorter.
+- `duration_min`: a planned length of time in the water. If the tow starts
+  late, it still runs this long.
+
+When a tow stops on time before its end station, the ship is predicted to be
+part-way along the line, and the next transit is measured from there; the page
+shows it as "Sting Ray L8 toward L1". A tow with no end station starts and ends
+at its station (an adaptive tow). A tow with no end condition at all has no
+estimate, and `check-plan` warns about it.
+
+A tow row is the last row of its station visit: put the station work before
+it at the same station, and the next station after it.
+
+```csv
+station,event,end_station,end_time,duration_min
+L11,CTD,,,
+L11,Bongo,,,
+L11,Stingray,L6,2027-01-06 16:00,
+L6,CTD,,,
+L8,Stingray,,,480
+L8,CTD,,,
+```
+
+```text
+   3  L11        Sting Ray                               pending
+      tow L11 → L6, 35.4 nm; ends at L6 or 2027-01-06 16:00, whichever comes first
+   5  L8         Sting Ray                      480 min  pending
+      tow at L8 (no end station: ends where it started); ends after 480 min
+```
+
+Trade-off: an end station alone gives a tow length from past tows, with a
+range. An `end_time` or `duration_min` is your plan, with no known spread, so
+times after that tow are marked `manual` or `plan-based` and show no range.
+When both an end station and `duration_min` are given, `check-plan` shows the
+implied tow speed and warns when it is outside `tow_speed_min_kn` to
+`tow_speed_max_kn` (1.5–7 kn, under `[thresholds]`).
 
 ## Running a cruise
 

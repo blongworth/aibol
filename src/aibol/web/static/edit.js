@@ -43,7 +43,26 @@ const ED_FIELDS = [
   ["latitude", "Lat", 'type="number" step="any" class="ed-num"'],
   ["longitude", "Lon", 'type="number" step="any" class="ed-num"'],
 ];
-const ED_NCOLS = ED_FIELDS.length + 3; // handle and number, predicted start, tools
+// Tow rows only: where and when the tow ends. Shown together in one "Tow end" cell.
+const ED_TOW_FIELDS = [
+  ["end_station", "End station", 'list="ed-stations" class="ed-station" placeholder="end station"'],
+  ["end_time", "Until", 'type="datetime-local" class="ed-time" title="Planned end time"'],
+  ["end_latitude", "End lat", 'type="number" step="any" class="ed-num" placeholder="end lat" title="Only for an end point not in the station list"'],
+  ["end_longitude", "End lon", 'type="number" step="any" class="ed-num" placeholder="end lon" title="Only for an end point not in the station list"'],
+];
+const ED_NCOLS = ED_FIELDS.length + 4; // handle and number, predicted start, tow end, tools
+
+// A tow (Sting Ray): blocks the ship and ends at a station, a time or after its planned length.
+function edIsTow(row) {
+  const name = String(row.event || "").trim().replace(/\s+/g, " ").toLowerCase();
+  return Boolean(ed && ed.tow_events && ed.tow_events.includes(name));
+}
+
+function edTowCell(row, dis) {
+  if (!edIsTow(row)) return `<td class="ed-tow"></td>`;
+  const [st, until, lat, lon] = ED_TOW_FIELDS.map(([k, , a]) => edInput(k, a, row[k] ?? "", dis));
+  return `<td class="ed-tow"><div>${st} ${until}</div><div class="ed-tow-pos">${lat} ${lon}</div></td>`;
+}
 
 // Rows carry client-side keys: `_k` names a row in local moves (its id, `r<row>` for a file
 // without ids, or `new<n>`), and `_n` names its table row for keeping focus across redraws.
@@ -256,12 +275,13 @@ function edFirstFree() {
 }
 
 // Consecutive rows at the same station: [{key, station, start, end}] (end exclusive).
+// A tow ends its visit, as on the server: the next row starts a new one.
 function edVisits(rows) {
   const out = [];
   rows.forEach((r, i) => {
     const key = String(r.station || "").trim().toLowerCase();
     const last = out[out.length - 1];
-    if (last && last.key === key) last.end = i + 1;
+    if (last && last.key === key && !edIsTow(rows[last.end - 1])) last.end = i + 1;
     else out.push({ key, station: String(r.station || "").trim(), start: i, end: i + 1 });
   });
   return out;
@@ -377,7 +397,8 @@ function renderEdit(full = false) {
   document.getElementById("ed-events").innerHTML = ed.events.map((s) => `<option value="${esc(s)}">`).join("");
   document.getElementById("e-head").innerHTML =
     `<th>#</th>` + ED_FIELDS.slice(0, 5).map(([, h]) => `<th>${h}</th>`).join("") +
-    `<th>Predicted start${edHasDraft ? " (draft)" : ""}</th>` + ED_FIELDS.slice(5).map(([, h]) => `<th>${h}</th>`).join("") + `<th></th>`;
+    `<th>Predicted start${edHasDraft ? " (draft)" : ""}</th>` + ED_FIELDS.slice(5).map(([, h]) => `<th>${h}</th>`).join("") +
+    `<th title="Tows only: end station (or end lat/lon), and planned end time. The tow ends at whichever comes first, or after its planned minutes.">Tow end</th><th></th>`;
   const bad = edErrorRows();
   const editable = ed.editable && edMine;
   const dis = editable ? "" : " disabled";
@@ -406,6 +427,7 @@ function renderEdit(full = false) {
       if (!row.id && !row.row) cls.push("ed-new");
       const cells = ED_FIELDS.map(([k, , a]) => `<td>${edInput(k, a, row[k] ?? "", dis)}</td>`);
       cells.splice(5, 0, `<td class="ed-pred"></td>`);
+      cells.push(edTowCell(row, dis));
       const grip = editable && !locked
         ? `<span class="ed-grip" data-drag="row" tabindex="0" role="button" title="Drag to move this event (Alt+↑/↓)" aria-label="Move ${esc(row.event || "event")}">⠿</span>`
         : `<span class="ed-grip-off" title="${locked ? "Done or in progress: cannot move" : ""}"></span>`;
@@ -515,6 +537,7 @@ function edBlank(station) {
   return edTag({
     id: "", station: station ? station.station : "", event: "", status: "",
     duration_min: "", expected_start: "", notes: "",
+    end_station: "", end_time: "", end_latitude: "", end_longitude: "",
     latitude: station ? station.latitude : "", longitude: station ? station.longitude : "",
   });
 }
@@ -732,7 +755,11 @@ function setupEdit() {
       else edQueueSave(0);
       return;
     }
-    if (k === "station") renderEdit(true); // regroup
+    if (k === "event" && !edIsTow(row) && ED_TOW_FIELDS.some(([f]) => row[f])) {
+      for (const [f] of ED_TOW_FIELDS) row[f] = ""; // end fields apply only to tows
+      edQueueSave(0);
+    }
+    if (k === "station" || k === "event") renderEdit(true); // regroup; tow fields come and go
   });
   table.addEventListener("click", (ev) => {
     const b = ev.target.closest("button[data-a]");

@@ -18,6 +18,8 @@ elog_stale_min = 30
 schedule_stale_min = 15   # the page warns when schedule.json is older than this
 min_samples = 5           # history needed before an uncertainty range is shown
 station_radius_nm = 1.0
+tow_speed_min_kn = 1.5    # plausible tow speeds made good (history samples, planned tows)
+tow_speed_max_kn = 7
 
 [model]
 manual_full_h = 12        # expected starts entered by users count fully this far ahead ...

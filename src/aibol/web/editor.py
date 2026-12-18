@@ -72,6 +72,12 @@ class EditApi:
             "columns": list(COLUMNS),
             "stations": sorted(s.name for s in self.store.stations.stations),
             "events": sorted(self.store.normalizer.rules),
+            # Every event name (lower case, single spaces) that is a tow: end fields apply.
+            "tow_events": sorted(
+                k
+                for k, a in self.store.normalizer.names.items()
+                if self.store.normalizer.rules[a].tow
+            ),
             "published": pub,
             "draft": draft,
             "lock": self.lock.info(),

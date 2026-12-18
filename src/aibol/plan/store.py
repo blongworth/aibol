@@ -42,11 +42,16 @@ COLUMNS = (
     "event",
     "latitude",
     "longitude",
+    "end_station",
+    "end_latitude",
+    "end_longitude",
     "duration_min",
+    "end_time",
     "status",
     "expected_start",
     "notes",
 )
+TIME_COLUMNS = ("expected_start", "end_time")  # local in the form, UTC in the file
 MAX_ROWS = 2000
 MAX_BACKUPS = 200
 
@@ -143,7 +148,7 @@ class PlanStore:
             return None
 
     def _local(self, value: str) -> str:
-        """An expected start as a wall-clock time in the display time zone, for the form."""
+        """A time column as a wall-clock time in the display time zone, for the form."""
         try:
             t = parse_time(value, self.tz)
         except ValueError:
@@ -160,8 +165,9 @@ class PlanStore:
             if not any(r.values()):
                 continue
             row = {c: r.get(c, "") for c in COLUMNS} | {"row": i}
-            if row["expected_start"]:
-                row["expected_start"] = self._local(row["expected_start"])
+            for c in TIME_COLUMNS:
+                if row[c]:
+                    row[c] = self._local(row[c])
             rows.append(row)
         return rows
 
@@ -204,14 +210,15 @@ class PlanStore:
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\n")
         w.writerow(COLUMNS)
-        i_time = COLUMNS.index("expected_start")
+        i_times = [COLUMNS.index(c) for c in TIME_COLUMNS]
         for r in rows:
             cells = [_cell(r.get(c)) for c in COLUMNS]
-            if cells[i_time]:
-                try:  # stored in UTC so the file does not depend on the display time zone
-                    cells[i_time] = parse_time(cells[i_time], self.tz).strftime("%Y-%m-%dT%H:%MZ")
-                except ValueError:
-                    pass  # validation reports it
+            for i in i_times:
+                if cells[i]:
+                    try:  # stored in UTC so the file does not depend on the display time zone
+                        cells[i] = parse_time(cells[i], self.tz).strftime("%Y-%m-%dT%H:%MZ")
+                    except ValueError:
+                        pass  # validation reports it
             w.writerow(cells)
         return buf.getvalue()
 

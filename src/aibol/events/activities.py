@@ -29,6 +29,11 @@ class Activity:
     lat: float | None = None
     lon: float | None = None
     note: str = ""
+    tow: bool = False
+    # Tows only: where the tow was recovered, and the station there (within the radius).
+    end_lat: float | None = None
+    end_lon: float | None = None
+    end_station: str | None = None
 
     @property
     def duration_min(self) -> float | None:
@@ -52,6 +57,7 @@ def _from(n: NormEvent) -> Activity:
         cast=e.cast,
         lat=e.latitude,
         lon=e.longitude,
+        tow=n.rule.tow,
     )
 
 
@@ -98,6 +104,8 @@ def build_activities(
         elif closing and key in open_:
             a = open_.pop(key)
             a.end, a.end_kind, a.status = n.time, "logged", "complete"
+            if a.tow:
+                _set_tow_end(a, n, stations, radius_nm)
             out.append(a)
         elif act == "abort" and key in open_:
             a = open_.pop(key)
@@ -114,7 +122,12 @@ def build_activities(
         elsewhere = next(
             (n for n in evs if n.time > a.start and n.station and n.station != a.station), None
         )
-        if a.infer_end:
+        if a.tow:
+            # A tow moves the ship, so leaving its start station says nothing. Work
+            # logged after it means its recover was missed (or is not logged yet).
+            if nxt is not None and not nxt.rule.tow:
+                a.status, a.note = "unpaired", "no recover logged before later work"
+        elif a.infer_end:
             candidates = []
             if nxt is not None and nxt.station and nxt.station == a.station:
                 candidates.append(nxt.time)
@@ -133,6 +146,17 @@ def build_activities(
             a.status, a.note = "unpaired", "no end event before the ship left the station"
     out.sort(key=lambda a: a.start)
     return out
+
+
+def _set_tow_end(a: Activity, n: NormEvent, stations: StationTable, radius_nm: float) -> None:
+    """The recover event's position, and the station within radius_nm of it."""
+    e = n.event
+    a.end_lat, a.end_lon = e.latitude, e.longitude
+    if e.latitude is not None and e.longitude is not None:
+        s = stations.nearest(e.latitude, e.longitude, radius_nm)
+        a.end_station = s.name if s else None
+    else:
+        a.end_station = n.station
 
 
 def _left_station(

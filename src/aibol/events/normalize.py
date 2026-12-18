@@ -20,6 +20,9 @@ class ActivityRule:
     pairing: Pairing
     blocking: bool
     infer_end: bool = False
+    tow: bool = False  # blocks the ship and moves it from a start to an end position
+    deploy_min: float = 0.0  # handling before a tow goes in the water
+    recover_min: float = 0.0  # handling after it comes out
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,27 @@ class NormEvent:
         return self.event.time
 
 
+def _rule(name: str, a: dict) -> ActivityRule:
+    tow = bool(a.get("tow", False))
+    blocking = bool(a["blocking"])
+    if tow and not blocking:
+        raise ValueError(f"mapping table: {name} is a tow, so it must be blocking: true")
+    allowances = {}
+    for k in ("deploy_min", "recover_min"):
+        v = float(a.get(k, 0) or 0)
+        if v < 0:
+            raise ValueError(f"mapping table: {name} {k} must not be negative (got {v:g})")
+        allowances[k] = v
+    return ActivityRule(
+        name=name,
+        pairing=a["pairing"],
+        blocking=blocking,
+        infer_end=bool(a.get("infer_end", False)),
+        tow=tow,
+        **allowances,
+    )
+
+
 def _key(name: str | None) -> str:
     return re.sub(r"\s+", " ", (name or "").strip()).lower()
 
@@ -77,12 +101,7 @@ class Normalizer:
         spec = yaml.safe_load(text)
         rules, names = {}, {}
         for name, a in spec["activities"].items():
-            rules[name] = ActivityRule(
-                name=name,
-                pairing=a["pairing"],
-                blocking=bool(a["blocking"]),
-                infer_end=bool(a.get("infer_end", False)),
-            )
+            rules[name] = _rule(name, a)
             for raw in [name, *a.get("names", [])]:
                 names[_key(raw)] = name
         actions = {_key(raw): canon for canon, raws in spec["actions"].items() for raw in raws}

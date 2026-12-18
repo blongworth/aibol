@@ -84,10 +84,13 @@ def build_visits(
     track: Track | None = None,
     radius_nm: float = 1.0,
 ) -> list[Visit]:
-    """Consecutive blocking activities at the same station form one visit."""
+    """Consecutive blocking activities at the same station form one visit.
+
+    Tows are not part of any visit: they move the ship between visits.
+    """
     groups: list[list[Activity]] = []
     for a in activities:
-        if not a.blocking or a.station is None or a.status in ("unpaired", "aborted"):
+        if a.tow or not a.blocking or a.station is None or a.status in ("unpaired", "aborted"):
             continue
         if groups and groups[-1][0].station == a.station:
             groups[-1].append(a)
@@ -132,7 +135,11 @@ def process_cruise(
     acts = build_activities(norm, stations, track, radius_nm)
     visits = build_visits(acts, stations, track, radius_nm)
     unmapped = {n.activity for n in norm if n.kind == "unmapped"}
-    unresolved = [n for n in norm if n.kind == "activity" and n.rule.blocking and not n.station]
+    unresolved = [
+        n
+        for n in norm
+        if n.kind == "activity" and n.rule.blocking and not n.rule.tow and not n.station
+    ]
     return CruiseLog(norm, acts, visits, unmapped, unresolved)
 
 
@@ -142,9 +149,12 @@ class CurrentStatus:
     in_progress: list[Activity]
     completed_here: list[Activity]
     last_visit: Visit | None
+    tow: Activity | None = None  # a tow in the water now (deployed, not yet recovered)
 
     @property
     def activity(self) -> Activity | None:
+        if self.tow is not None:
+            return self.tow
         return self.in_progress[-1] if self.in_progress else None
 
 
@@ -158,8 +168,14 @@ def current_status(
     """Where the ship is in its plan: current station and activity in progress.
 
     The ship is at the last visited station while an activity there is in
-    progress, or while its position is within radius_nm of that station.
+    progress, or while its position is within radius_nm of that station. While
+    a tow is in the water the ship is not on station.
     """
+    tows = [a for a in log.activities if a.tow and a.status in ("complete", "in_progress")]
+    tow = tows[-1] if tows and tows[-1].status == "in_progress" else None
+    if tow is not None and (not log.visits or tow.start >= log.visits[-1].start):
+        last = log.visits[-1] if log.visits else None
+        return CurrentStatus(None, [], [], last, tow)
     if not log.visits:
         return CurrentStatus(None, [], [], None)
     last = log.visits[-1]
@@ -179,6 +195,7 @@ class Leg:
     to_station: str
     distance_nm: float
     minutes: float
+    during_tow: bool = False  # a tow took place on this leg: not a transit sample
 
     @property
     def speed_kn(self) -> float:
@@ -191,13 +208,18 @@ def transit_legs(
     radius_nm: float = 1.0,
     min_nm: float = 2.0,
     min_minutes: float = 15,
+    activities: list[Activity] = (),
 ) -> list[Leg]:
     """Station-to-station legs with observed departure and arrival times.
 
     Departure and arrival are when the ship crosses the radius_nm circle around
     each station, so the leg distance is circle to circle: the centre-to-centre
     distance minus 2 * radius_nm. Prediction uses the same convention.
+
+    A leg during which a tow (from `activities`) was in the water is marked
+    `during_tow`: its time is towing, not transit.
     """
+    tows = [a for a in activities if a.tow and a.status in ("complete", "in_progress")]
     legs = []
     for a, b in zip(visits, visits[1:], strict=False):
         if a.departure is None or not (a.from_track and b.from_track):
@@ -209,5 +231,8 @@ def transit_legs(
         minutes = (b.arrival - a.departure).total_seconds() / 60
         if d >= min_nm and minutes >= min_minutes:
             cruise = a.activities[0].cruise
-            legs.append(Leg(cruise, a.station, b.station, d, minutes))
+            towed = any(
+                t.start < b.arrival and (t.end is None or t.end > a.departure) for t in tows
+            )
+            legs.append(Leg(cruise, a.station, b.station, d, minutes, towed))
     return legs

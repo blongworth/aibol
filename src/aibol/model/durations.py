@@ -163,8 +163,8 @@ class DurationModel:
                 )
 
     def _add_activity(self, a: Activity, current: bool) -> None:
-        if not a.blocking or a.status != "complete":
-            return
+        if a.tow or not a.blocking or a.status != "complete":
+            return  # tows have their own model (model/tows.py)
         m = a.duration_min
         reason = None
         if m is None or m <= 0:
