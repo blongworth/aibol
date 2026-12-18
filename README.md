@@ -163,14 +163,46 @@ example settings use `plan = "events.csv"`, `out = "out"` and
 root is. Old cruises stay where they are, with their predictions, for
 `aibol accuracy`.
 
-To move a cruise between a laptop and the ship box, copy its folder:
+### Moving cruise data to and from the ship box
+
+On the box the data root is `/var/lib/aibol`. Copy the *contents* of your data
+root there, and you get `/var/lib/aibol/cruises/<cruise>/` and
+`/var/lib/aibol/data/history/`. That directory belongs to the `aibol` user, so
+copy to a staging folder first (`box` is the box's host name or `user@host`):
 
 ```sh
-rsync -a ~/aibol-data/cruises/ar106/ box:/tmp/ar106/       # then, on the box:
-sudo rsync -a --chown=aibol:aibol /tmp/ar106/ /var/lib/aibol/cruises/ar106/
+# laptop -> staging folder on the box; skips outputs from runs on the laptop
+rsync -av --exclude 'out/' ~/aibol-data/ box:/tmp/aibol-data/
+# into place, owned by the service user
+ssh -t box 'sudo rsync -av --chown=aibol:aibol /tmp/aibol-data/ /var/lib/aibol/ && rm -rf /tmp/aibol-data'
 ```
 
-After the cruise, copy it back the same way to keep its `out/`.
+With passwordless sudo on the box, it is one command:
+
+```sh
+rsync -av --exclude 'out/' --rsync-path='sudo rsync' --chown=aibol:aibol \
+  ~/aibol-data/ box:/var/lib/aibol/
+```
+
+- Keep the trailing slashes: `~/aibol-data/` copies the folder's contents.
+  Without the slash, everything lands in `/var/lib/aibol/aibol-data/`, where the
+  service does not look.
+- Never add `--delete`: `/var/lib/aibol` is also the `aibol` user's home (its
+  `uv` install lives there).
+- The history cache is copied too, so the box needs no internet for
+  `build-history`. Add `--exclude 'data/'` to keep the box's own cache, or copy
+  just one cruise with `~/aibol-data/cruises/ar110/` and
+  `box:/tmp/ar110/` -> `/var/lib/aibol/cruises/ar110/`.
+- Add `-n` for a dry run that lists what would be copied. `--chown` needs rsync
+  3.1 or newer.
+
+After the cruise, bring its folder back with its predictions for `aibol accuracy`:
+
+```sh
+ssh -t box 'sudo rsync -a /var/lib/aibol/cruises/ar106/ /tmp/ar106/ && sudo chown -R $USER /tmp/ar106'
+rsync -av box:/tmp/ar106/ ~/aibol-data/cruises/ar106/
+ssh box rm -rf /tmp/ar106
+```
 
 ### Before sailing (needs internet)
 
@@ -269,8 +301,8 @@ The example settings' `ship_url` points at taffrail on the same box
 (`http://127.0.0.1:8090`). Then, before sailing (needs internet):
 
 ```sh
-sudo rsync -a --chown=aibol:aibol /tmp/ar110/ /var/lib/aibol/cruises/ar110/   # copied over, see above
-sudo aibol -C ar110 build-history
+# first copy the cruise folder to the box ("Moving cruise data to and from the ship box")
+sudo aibol -C ar110 build-history    # only if the history cache was not copied over
 sudo aibol -C ar110 check-plan
 sudo sed -i 's/^AIBOL_CRUISE=.*/AIBOL_CRUISE=ar110/' /etc/default/aibol
 sudo systemctl restart aibol
