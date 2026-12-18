@@ -41,3 +41,32 @@ def test_tow_without_end_condition(tmp_path, capsys):
     out = check(tmp_path, capsys, "station,event\nL8,Stingray\n")
     assert "no end condition: no estimate" in out
     assert "has no estimate; add an end time or a planned length" in out
+
+
+def test_cruise_dir(tmp_path, monkeypatch, capsys):
+    from aibol.cli import main
+
+    monkeypatch.chdir(tmp_path)  # main() changes directory; restored after the test
+    cruise = tmp_path / "cruises" / "ar106"
+    cruise.mkdir(parents=True)
+    (cruise / "events.csv").write_text("station,event\nL4,CTD\n")
+    (cruise / "aibol.toml").write_text('cruise = "ar106"\n[paths]\nplan = "events.csv"\n')
+    assert main(["-C", str(cruise), "check-plan"]) == 0
+    assert capsys.readouterr().out.startswith("events.csv: 1 rows in 1 station visits")
+
+
+def test_cruise_dir_needs_settings(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    from aibol.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit):
+        main(["-C", str(tmp_path), "check-plan"])
+    assert "has no aibol.toml" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["-C", str(tmp_path), "--config", "custom.toml", "check-plan"])
+    assert "has no aibol.toml" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["-C", str(tmp_path / "nope"), "check-plan"])
+    assert "no such cruise folder" in capsys.readouterr().err
