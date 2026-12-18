@@ -68,6 +68,8 @@ def cmd_check_plan(cfg: Config, args: argparse.Namespace) -> int:
         event = r.activity if r.mapped else f"{r.event} (unmapped)"
         dur = f"{r.duration_min:g} min" if r.duration_min else ""
         print(f"{r.row:>4}  {r.station:<10} {event:<28} {dur:>9}  {r.state}")
+        if r.cruise:
+            print(f"{'':>6}{cruise_line(r, cfg)}")
         if r.tow:
             line, warning = tow_line(r, cfg)
             print(f"{'':>6}{line}")
@@ -76,6 +78,18 @@ def cmd_check_plan(cfg: Config, args: argparse.Namespace) -> int:
     for w in plan.warnings:
         print(f"  warning: {w}")
     return 0
+
+
+def cruise_line(r, cfg: Config) -> str:
+    """A Depart or Arrive row as the cruise's planned start or end."""
+    from zoneinfo import ZoneInfo
+
+    what = "cruise start: depart" if r.cruise == "start" else "cruise end: arrive"
+    where = "from" if r.cruise == "start" else "at"
+    if r.expected_start is None:
+        return f"{what} {where} {r.station}, no planned time"
+    local = r.expected_start.astimezone(ZoneInfo(cfg.display.timezone))
+    return f"{what} {where} {r.station}, planned {local:%Y-%m-%d %H:%M} ({cfg.display.timezone})"
 
 
 def tow_line(r, cfg: Config) -> tuple[str, str | None]:

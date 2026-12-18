@@ -184,7 +184,7 @@ class Runner:
         durations, transit = snap.durations, snap.transit
         pred = []
         if plan is not None:
-            apply_status(plan, log, th.station_radius_nm)
+            apply_status(plan, log, th.station_radius_nm, ship.track)
             start = StartState(now, cur.station, ship.lat, ship.lon, ship.sog_smoothed_kn)
             pred = simulate(
                 plan,

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from aibol.events.activities import Activity
 from aibol.events.normalize import Normalizer
+from aibol.events.track import Track
 from aibol.events.visits import CruiseLog
 from aibol.geo import distance_nm
 from aibol.plan.models import Plan, PlanError, PlanRow
@@ -172,6 +173,21 @@ def parse_plan(
                 f"tows, and {r['event']!r} is not a tow"
             )
             continue
+        cruise = rule.cruise if rule else None
+        if cruise:
+            bad = [c for c in ("duration_min", *TOW_COLUMNS) if r.get(c)]
+            if bad:
+                errors.append(
+                    f"{where}: {', '.join(bad)} cannot be set on a {r['event']!r} row "
+                    "(its expected_start is the planned "
+                    f"{'departure' if cruise == 'start' else 'arrival'})"
+                )
+                continue
+            if expected is None:
+                warnings.append(
+                    f"{where}: {r['event']!r} has no expected_start, so the cruise has no "
+                    f"planned {'start' if cruise == 'start' else 'end'}"
+                )
         end_station = None
         if r.get("end_station"):
             end_name = r["end_station"]
@@ -224,8 +240,10 @@ def parse_plan(
                 expected_start=expected,
                 notes=r.get("notes", ""),
                 uid=uid,
+                cruise=cruise,
             )
         )
+    _check_cruise_rows(rows, errors)
     if errors:
         raise PlanError(errors)
     plan = Plan(rows, None, None, warnings)
@@ -233,7 +251,31 @@ def parse_plan(
     return plan
 
 
-def apply_status(plan: Plan, log: CruiseLog | None, radius_nm: float = 1.0) -> None:
+def _check_cruise_rows(rows: list[PlanRow], errors: list[str]) -> None:
+    """One Depart row, first; one Arrive row, last; arrival after departure."""
+
+    def where(r: PlanRow) -> str:
+        return f"row {r.row} (line {r.row + 1})"
+
+    for kind, name, pos, place in (("start", "Depart", 0, "first"), ("end", "Arrive", -1, "last")):
+        found = [r for r in rows if r.cruise == kind]
+        for r in found[1:]:
+            errors.append(f"{where(r)}: only one {name} row is allowed (also row {found[0].row})")
+        if found and rows[pos] is not found[0]:
+            errors.append(f"{where(found[0])}: the {name} row must be the {place} row")
+    dep = next((r for r in rows if r.cruise == "start"), None)
+    arr = next((r for r in rows if r.cruise == "end"), None)
+    if dep and arr and dep.expected_start and arr.expected_start:
+        if arr.expected_start <= dep.expected_start:
+            errors.append(
+                f"{where(arr)}: planned arrival {arr.expected_start:%Y-%m-%d %H:%MZ} is not "
+                f"after the planned departure {dep.expected_start:%Y-%m-%d %H:%MZ}"
+            )
+
+
+def apply_status(
+    plan: Plan, log: CruiseLog | None, radius_nm: float = 1.0, track: Track | None = None
+) -> None:
     """Mark rows done or in progress from the event log; `status` takes priority.
 
     Plan visits and logged station visits are matched in order: each plan visit
@@ -241,12 +283,15 @@ def apply_status(plan: Plan, log: CruiseLog | None, radius_nm: float = 1.0) -> N
     are done when an activity of the same canonical type was logged there.
     Tow rows are matched separately, in list order, to logged tows of the same
     activity that started at the row's station (see `_match_tows`).
+    The Depart row is done once the ship has left port (see `_match_departure`);
+    the Arrive row is only ever done by its `status`.
     """
     for r in plan.rows:
         r.state, r.actual_start, r.actual_end = "pending", None, None
     if log is not None:
         _match(plan, log)
         _match_tows(plan, log, radius_nm)
+    _match_departure(plan, log, radius_nm, track)
     for r in plan.rows:
         if r.status == "skip":
             r.state = "skip"
@@ -312,6 +357,35 @@ def _match_tows(plan: Plan, log: CruiseLog, radius_nm: float) -> None:
                 break
         else:
             break  # later tows have not happened yet
+
+
+def _match_departure(
+    plan: Plan, log: CruiseLog | None, radius_nm: float, track: Track | None
+) -> None:
+    """Depart is done when the track shows the ship leaving the port circle: a fix
+    inside followed, without a gap, by a fix outside (the latest such exit gives
+    the departure time; returning to port later does not undo it). Without an
+    observed exit, a ship in port now has not departed; otherwise Depart is done
+    when the event log has any activity this cruise."""
+    dep = plan.depart
+    if dep is None:
+        return
+    if track:
+        fixes = track.fixes
+        inside = [distance_nm(f.lat, f.lon, dep.lat, dep.lon) <= radius_nm for f in fixes]
+        left = None
+        for i in range(len(fixes) - 1):
+            if inside[i] and not inside[i + 1]:
+                t = track.departure(fixes[i].time, dep.lat, dep.lon, radius_nm, None)
+                if t is not None:
+                    left = t
+        if left is not None:
+            dep.state, dep.actual_start = "done", left
+            return
+        if inside[-1]:
+            return  # in port now
+    if log is not None and any(a.status in ("complete", "in_progress") for a in log.activities):
+        dep.state = "done"
 
 
 class PlanWatcher:

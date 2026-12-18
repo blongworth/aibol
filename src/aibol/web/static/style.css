@@ -112,6 +112,8 @@ a:focus-visible { outline: 3px solid var(--now); outline-offset: 2px; }
 .d-list > li.now .d-time { color: var(--now); }
 .d-empty { font-size: var(--d-mid); color: var(--muted); }
 .d-foot { flex: none; font-size: clamp(12px, 1.8vh, 24px); color: var(--muted); }
+.d-cruise { color: var(--fg); font-weight: 600; }
+.d-cruise.late { color: var(--warn-bg); }   /* yellow on black, 14:1 */
 
 @media (max-width: 700px) {
   .display { padding: 12px 16px; }
@@ -177,6 +179,7 @@ a:focus-visible { outline: 3px solid var(--now); outline-offset: 2px; }
   border: 1px solid currentColor;
   white-space: nowrap;
 }
+.s-ship dd.late, .s-table tr.late td { color: #b42318; font-weight: 700; }
 .st-fresh { color: #146c2e; }
 .st-stale, .st-invalid { color: #8a5300; font-weight: 700; }
 .st-unavailable { color: #b42318; font-weight: 700; }
@@ -275,3 +278,4 @@ body.ed-nodrop, body.ed-nodrop .ed-grip { cursor: not-allowed; }
 .e-leave::backdrop { background: rgba(0, 0, 0, 0.35); }
 .e-leave h2 { font-size: 18px; margin: 0 0 8px; }
 .e-leave p { margin: 0 0 8px; color: var(--s-muted); }
+.ed-planned { font-size: 11px; color: var(--s-muted); }

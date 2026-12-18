@@ -107,6 +107,48 @@ def tow_entry(ev: PredEvent, now: datetime) -> dict:
     return out
 
 
+def _cruise_times(inp: ScheduleInputs, out_events: list[dict]) -> dict:
+    """Planned and actual departure; planned and predicted arrival, and whether it is late."""
+    plan = inp.plan
+    out: dict = {"start": None, "end": None}
+    if plan is None:
+        return out
+    if (dep := plan.depart) is not None:
+        out["start"] = {
+            "station": dep.station,
+            "planned": iso(dep.expected_start),
+            "actual": iso(dep.actual_start),
+            "departed": dep.state in ("done", "skip"),
+        }
+    if (arr := plan.arrive) is not None:
+        ev = next((e for e in out_events if e["kind"] == "cruise-end"), None)
+        pred = next((e for e in inp.events if e.kind == "cruise-end"), None)
+        end = {
+            "station": arr.station,
+            "planned": iso(arr.expected_start),
+            "state": arr.state,
+            "start": None,
+            "start_p10": None,
+            "start_p90": None,
+            "label": None,
+            "late": False,
+            "late_min": None,
+            "late_share": None,
+        }
+        if pred is not None and ev is not None:
+            end |= {k: ev[k] for k in ("start", "start_p10", "start_p90", "label")}
+            if arr.expected_start is not None and pred.starts:
+                planned = (arr.expected_start - inp.now).total_seconds() / 60
+                late_min = _median(pred.starts) - planned
+                end["late_min"] = round(late_min)
+                end["late_share"] = round(
+                    sum(t > planned for t in pred.starts) / len(pred.starts), 3
+                )
+                end["late"] = late_min > inp.round_min
+        out["end"] = end
+    return out
+
+
 def _gate(basis: str, stale: bool) -> tuple[bool, str | None]:
     """(show interval?, label)."""
     if stale:
@@ -123,10 +165,11 @@ def build_schedule(inp: ScheduleInputs) -> dict:
     if inp.plan is not None:
         for r in inp.plan.rows:
             if r.state in ("done", "skip"):
+                kind = {"start": "cruise-start", "end": "cruise-end"}.get(r.cruise, "activity")
                 out_events.append(
                     {
                         "id": r.id,
-                        "kind": "activity",
+                        "kind": kind,
                         "station": r.station,
                         "activity": r.activity,
                         "row": r.row,
@@ -153,6 +196,9 @@ def build_schedule(inp: ScheduleInputs) -> dict:
         if state == "in_progress" and ev.row.actual_start:
             s50, show_s = ev.row.actual_start, False  # already started: actual time
             label_s = "started"
+        if ev.kind == "cruise-start":
+            show_s = show_e = False  # the planned departure: a set time, no spread
+            label_s = label_e = "planned"
         out_events.append(
             {
                 "id": ev.id,
@@ -184,6 +230,7 @@ def build_schedule(inp: ScheduleInputs) -> dict:
         "timezone": inp.timezone,
         "round_min": inp.round_min,
         "page": inp.page,
+        "cruise_times": _cruise_times(inp, out_events),
         "ship": inp.ship,
         "current": inp.current,
         "sources": {k: v.as_dict() for k, v in inp.sources.items()},

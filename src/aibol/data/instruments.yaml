@@ -12,6 +12,9 @@
 #   deploy_min, recover_min
 #             tows only: handling minutes before the tow goes in the water and
 #             after it comes out, added to the time in the water
+#   cruise    start | end: events-list rows that mark leaving port (Depart) and
+#             returning to port (Arrive). Their expected_start is the planned
+#             departure or arrival; they are not station visits.
 #
 # Instruments under `ignore` are logged but are not scheduled activities
 # (continuous sensors, housekeeping). They are not reported as unmapped.
@@ -61,6 +64,16 @@ activities:
     tow: true
     deploy_min: 30
     recover_min: 30
+  Depart:
+    names: [Depart, Departure, Sail]
+    pairing: instant
+    blocking: false
+    cruise: start
+  Arrive:
+    names: [Arrive, Arrival, Return]
+    pairing: instant
+    blocking: false
+    cruise: end
   Incubation C13:
     names: [Incubation C13]
     pairing: start-stop

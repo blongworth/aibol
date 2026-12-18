@@ -207,6 +207,25 @@ def test_negative_allowance_rejected(tmp_path):
         )
 
 
+def test_cruise_rows_in_mapping_table():
+    n = Normalizer.from_yaml()
+    assert n.activity("departure") == "Depart" and n.rules["Depart"].cruise == "start"
+    assert n.activity("Return") == "Arrive" and n.rules["Arrive"].cruise == "end"
+    assert not n.rules["Arrive"].blocking
+
+
+def test_bad_cruise_value_rejected(tmp_path):
+    with pytest.raises(ValueError, match="cruise must be start or end"):
+        Normalizer.from_yaml(_table(tmp_path, "    blocking: false\n    cruise: middle\n"))
+
+
+def test_cruise_tow_rejected(tmp_path):
+    with pytest.raises(ValueError, match="both a tow and a cruise"):
+        Normalizer.from_yaml(
+            _table(tmp_path, "    blocking: true\n    tow: true\n    cruise: end\n")
+        )
+
+
 # --- tows in the event log -----------------------------------------------
 
 
