@@ -11,6 +11,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from aibol.model.vessel import vessel_of
+
 DEFAULT_CONFIG_FILE = Path("aibol.toml")
 
 
@@ -57,6 +59,8 @@ class Thresholds(_Section):
 
 class Model(_Section):
     current_weight: float = Field(3.0, gt=0)
+    # Past cruises on this cruise's vessel count this much when all ships' history is used.
+    vessel_weight: float = Field(2.0, gt=0)
     n_runs: int = Field(2000, ge=10)
     seed: int = 42
     max_duration_min: float = Field(600.0, gt=0)
@@ -102,6 +106,11 @@ class Config(_Section):
     model: Model = Model()
     display: Display = Display()
     run: Run = Run()
+
+    @property
+    def current_vessel(self) -> str | None:
+        """The `vessel` setting, else the letters that start `cruise`; None when neither."""
+        return vessel_of(self.vessel) or vessel_of(self.cruise)
 
 
 def load_config(path: Path | None = None) -> Config:

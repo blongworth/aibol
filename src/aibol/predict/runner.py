@@ -156,6 +156,8 @@ class Runner:
             cfg.model.max_duration_min,
             self.hist_visits,
             log.visits,
+            cfg.current_vessel,
+            cfg.model.vessel_weight,
         )
         transit = TransitModel(
             self.hist_legs,
@@ -167,6 +169,8 @@ class Runner:
             cfg.model.default_transit_kn,
             th.stopped_kn,
             th.max_speed_kn,
+            cfg.current_vessel,
+            cfg.model.vessel_weight,
         )
         tows = TowSpeedModel.build(
             self.hist_acts,
@@ -175,6 +179,8 @@ class Runner:
             cfg.model.current_weight,
             th.tow_speed_min_kn,
             th.tow_speed_max_kn,
+            cfg.current_vessel,
+            cfg.model.vessel_weight,
         )
         return Snapshot(now, log, cur, durations, transit, ship, tows)
 
@@ -314,6 +320,7 @@ class Runner:
         planned = {r.activity: r.duration_min for r in plan.rows if r.duration_min} if plan else {}
         return {
             "min_samples": self.cfg.thresholds.min_samples,
+            "vessel": self.cfg.current_vessel,
             "activities": [durations.estimate(a, planned.get(a)).summary() for a in acts],
             "approach": durations.approach().summary(),
             "overhead": durations.overhead().summary(),
@@ -323,6 +330,8 @@ class Runner:
                 "median_kn": round(transit.median_kn, 2),
                 "basis": "history" if transit.has_history else "plan-based",
                 "legs_with_tow_left_out": transit.n_tow_legs,
+                "history_pool": transit.history_pool,
+                "n_same_vessel": transit.n_same_vessel,
             },
             "tow_speed": tows.summary(),
         }

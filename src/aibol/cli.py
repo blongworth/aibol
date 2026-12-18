@@ -137,6 +137,31 @@ def _urls(cfg: Config, edits: str) -> None:
     print(f"  edit events:   http://{host}:{cfg.run.port}/#edit")
 
 
+def model_lines(model: dict) -> list[str]:
+    """Which history each distribution used, for `run --once`."""
+    if not model:
+        return []
+
+    def pool(d: dict) -> str:
+        if not d.get("history_pool"):
+            return f"{d.get('basis')}, n {d.get('n', d.get('legs'))}"
+        return (
+            f"{d.get('basis')}, {d['history_pool']}, n {d.get('n', d.get('legs'))}, "
+            f"{d.get('n_same_vessel', 0)} past same-vessel"
+        )
+
+    out = [f"model: vessel {model.get('vessel') or 'unknown'}"]
+    t = model.get("transit")
+    if t:
+        out.append(f"  transit {t['median_kn']} kn ({pool(t)})")
+    if model.get("tow_speed"):
+        out.append(f"  tow speed ({pool(model['tow_speed'])})")
+    for d in [model.get("approach"), model.get("overhead"), *model.get("activities", [])]:
+        if d:
+            out.append(f"  {d['activity']} ({pool(d)})")
+    return out
+
+
 def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
     import threading
 
@@ -153,6 +178,8 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
         print(f"wrote {cfg.paths.out}/schedule.json: {len(upcoming)} upcoming events")
         for k, v in sched["sources"].items():
             print(f"  {k}: {v['status']}" + (f" ({v['detail']})" if v["detail"] else ""))
+        for line in model_lines(sched.get("model") or {}):
+            print(f"  {line}")
         return 0
     api = EditApi(
         runner.store,

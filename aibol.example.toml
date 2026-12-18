@@ -2,7 +2,7 @@
 # "Cruise folders"). Run with `aibol -C <data root>/cruises/<cruise> ...`; relative paths
 # below resolve in the cruise folder. Every setting has a default; only change what you need.
 cruise = "ar110"          # this cruise's id (excluded from history if it is cached)
-vessel = "ar"
+vessel = "ar"             # history from this ship is preferred; empty: the letters of `cruise`
 
 [sources]
 ship_url = "http://127.0.0.1:8090"   # taffrail (same box; else its address); /api/positions is read
@@ -24,6 +24,7 @@ tow_speed_min_kn = 1.5    # plausible tow speeds made good (history samples, pla
 tow_speed_max_kn = 7
 
 [model]
+vessel_weight = 2         # weight of this ship's past cruises when all ships' history is needed
 manual_full_h = 12        # expected starts entered by users count fully this far ahead ...
 manual_zero_h = 2         # ... and not at all this close (the model takes over)
 
