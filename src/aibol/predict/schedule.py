@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from aibol.plan.models import Plan, PlanRow
-from aibol.predict.simulate import PredEvent, TowRuns, summarize
+from aibol.predict.simulate import DeadlineRuns, PredEvent, TowRuns, summarize
 
 LABELS = {
     "history": None,
@@ -134,6 +134,7 @@ def _cruise_times(inp: ScheduleInputs, out_events: list[dict]) -> dict:
             "late": False,
             "late_min": None,
             "late_share": None,
+            "deadline": None,
         }
         if pred is not None and ev is not None:
             end |= {k: ev[k] for k in ("start", "start_p10", "start_p90", "label")}
@@ -145,8 +146,28 @@ def _cruise_times(inp: ScheduleInputs, out_events: list[dict]) -> dict:
                     sum(t > planned for t in pred.starts) / len(pred.starts), 3
                 )
                 end["late"] = late_min > inp.round_min
+            if pred.deadline is not None:
+                end["deadline"] = _deadline(pred.deadline, arr.expected_start, inp)
         out["end"] = end
     return out
+
+
+def _deadline(dl: DeadlineRuns, planned: datetime, inp: ScheduleInputs) -> dict:
+    """What the deadline runs say: when to leave for port, and what likely won't fit."""
+    dropped = [
+        e.id
+        for e in inp.events
+        if e.kind == "activity" and e.fits_share is not None and e.fits_share < 0.5
+    ]
+    return {
+        "planned": iso(planned),
+        "leave_for_port": iso(summarize(dl.leave, inp.now)[0]),
+        "arrive": iso(summarize(dl.arrive, inp.now)[0]),
+        "on_time_share": round(sum(t <= dl.planned_min for t in dl.arrive) / dl.n_runs, 3),
+        "can_meet": _median(dl.earliest) <= dl.planned_min,
+        "dropped": dropped,
+        "n_dropped": len(dropped),
+    }
 
 
 def _gate(basis: str, stale: bool) -> tuple[bool, str | None]:
@@ -185,6 +206,7 @@ def build_schedule(inp: ScheduleInputs) -> dict:
                         "manual_weight": None,
                         "notes": r.notes,
                         "tow": _planned_tow(r) if r.tow else None,
+                        "fits_share": None,
                     }
                 )
     for ev in inp.events:
@@ -220,6 +242,7 @@ def build_schedule(inp: ScheduleInputs) -> dict:
                 "manual_weight": (None if ev.manual_weight is None else round(ev.manual_weight, 2)),
                 "notes": "; ".join([*ev.notes, (ev.row.notes if ev.row else "")]).strip("; "),
                 "tow": tow_entry(ev, inp.now) if ev.tow is not None else None,
+                "fits_share": None if ev.fits_share is None else round(ev.fits_share, 3),
             }
         )
     return {

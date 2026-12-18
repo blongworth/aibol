@@ -180,6 +180,10 @@ a:focus-visible { outline: 3px solid var(--now); outline-offset: 2px; }
   white-space: nowrap;
 }
 .s-ship dd.late, .s-table tr.late td { color: #b42318; font-weight: 700; }
+.s-table tr.dropped td { color: var(--s-done); font-style: italic; }
+.s-table td.s-fits { text-align: right; font-variant-numeric: tabular-nums; }
+.e-table td.ed-pred.dropped { color: #b42318; }
+.d-list > li.dropped { opacity: 0.55; }
 .st-fresh { color: #146c2e; }
 .st-stale, .st-invalid { color: #8a5300; font-weight: 700; }
 .st-unavailable { color: #b42318; font-weight: 700; }

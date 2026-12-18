@@ -166,6 +166,26 @@ function cruiseEndText(e, withRange = true) {
   return { text: parts.join(" · ") || "no prediction", late: !!e.late };
 }
 
+// Share of deadline runs that do an event: "30%".
+function pct(share) {
+  return `${Math.round(share * 100)}%`;
+}
+
+// An event is likely dropped when fewer than half of the deadline runs do it.
+function dropped(e) {
+  return e.fits_share != null && e.fits_share < 0.5 && (e.state === "pending" || e.state === "in_progress");
+}
+
+// {text, late} for the deadline summary, or null without a planned arrival.
+function deadlineText(dl) {
+  if (!dl) return null;
+  if (!dl.can_meet) return { text: "cannot be met even going straight to port", late: true };
+  const n = dl.n_dropped;
+  const parts = [`leave for port by ${dated(d(dl.leave_for_port))}`, `${n} event${n === 1 ? "" : "s"} likely dropped`];
+  parts.push(`${pct(dl.on_time_share)} of runs on time`);
+  return { text: parts.join(" · "), late: false };
+}
+
 // Shorter names for the large-print view, where space is tight.
 const SHORT_NAMES = { "Isaacs-Kidd Midwater Trawl": "IKMT" };
 
@@ -255,6 +275,11 @@ function renderDisplay() {
       else sub = v.depart ? `on station · leaves ~${local(d(v.depart.start))}` : "on station";
       label = v.depart ? v.depart.label : null;
     }
+    const events = [v.arrive, ...v.activities, v.depart].filter(Boolean);
+    if (v.arrive && events.length && events.every(dropped)) {
+      li.className = "dropped";
+      sub += ` · won't fit · ${pct(Math.max(...events.map((e) => e.fits_share)))}`;
+    }
     const ref = v.arrive ? d(v.arrive.start) : now;
     const acts = v.activities
       .map((a) => {
@@ -278,7 +303,6 @@ function renderDisplay() {
       </div>`;
     list.appendChild(li);
   }
-  sizeDisplay(n);
   const edited = lastEdit();
   foot.innerHTML = "";
   if (ct.end) {
@@ -287,8 +311,16 @@ function renderDisplay() {
     span.className = end.late ? "d-cruise late" : "d-cruise";
     span.textContent = `Cruise ends ${end.text}`;
     foot.append(span, " · ");
+    const dl = deadlineText(ct.end.deadline);
+    if (dl) {
+      const on = document.createElement("span");
+      on.className = dl.late ? "d-cruise late" : "d-cruise";
+      on.textContent = `On time: ${dl.text}`;
+      foot.append(on, " · ");
+    }
   }
   foot.append(`Updated ${local(d(data.generated_at), true, true)}${edited ? ` · list edited ${edited}` : ""} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n} station${n === 1 ? "" : "s"}`);
+  sizeDisplay(n); // after the footer, whose height can change with its text
 }
 
 // Font sizes follow the row height so N rows always fit the screen.
@@ -329,6 +361,9 @@ function renderSchedule() {
     ["Speed", ship.sog_smoothed_kn != null ? `${ship.sog_smoothed_kn.toFixed(1)} kn (30 min mean)` : "unknown"],
     ...(data.cruise_times && data.cruise_times.start ? [["Cruise start", cruiseStartText(data.cruise_times.start)]] : []),
     ...(data.cruise_times && data.cruise_times.end ? [["Cruise end", cruiseEndText(data.cruise_times.end)]] : []),
+    ...(data.cruise_times && data.cruise_times.end && data.cruise_times.end.deadline
+      ? [["On time", deadlineText(data.cruise_times.end.deadline)]]
+      : []),
     ["Schedule made", `${local(d(data.generated_at), true, true)} (${utc(d(data.generated_at), true)})`],
     ["Events list edited", lastEdit() || "unknown"],
   ];
@@ -361,10 +396,13 @@ function renderSchedule() {
       const newVisit = e.kind === "arrive" || e.kind.startsWith("cruise") || e.station !== prevStation;
       const ce = e.kind === "cruise-end" && data.cruise_times && data.cruise_times.end;
       if (ce && ce.late) cls.push("late");
+      if (dropped(e)) cls.push("dropped");
       if (newVisit) cls.push("visit-start");
       prevStation = e.station;
       const manual = e.label === "manual" && e.manual_weight > 0 ? `manual ${Math.round(e.manual_weight * 100)}%` : null;
-      const est = e.state === "done" ? "done" : e.state === "skip" ? "skipped" : e.state === "in_progress" ? "in progress" : manual || e.label || "history";
+      let est = e.state === "done" ? "done" : e.state === "skip" ? "skipped" : e.state === "in_progress" ? "in progress" : manual || e.label || "history";
+      if (dropped(e)) est = `likely dropped · ${est}`;
+      const fits = e.fits_share != null && e.state !== "done" && e.state !== "skip" ? pct(e.fits_share) : "";
       return `<tr class="${cls.join(" ")}">
         <td class="s-station">${newVisit ? esc(e.station) : ""}</td>
         <td>${esc(eventName(e))}</td>
@@ -374,6 +412,7 @@ function renderSchedule() {
         <td>${esc(utc(d(e.start)))}</td>
         <td>${e.kind === "activity" ? esc(utc(d(e.end))) : ""}</td>
         <td>${esc(est)}</td>
+        <td class="s-fits">${esc(fits)}</td>
         <td>${esc([towTimes(e), ce && ce.planned ? `planned ${dated(d(ce.planned))}, ${lateText(ce)}` : "", e.notes].filter(Boolean).join("; "))}</td>
       </tr>`;
     })

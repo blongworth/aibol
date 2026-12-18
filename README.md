@@ -110,9 +110,35 @@ WHOI,Arrive,41.5236,-70.6711,2027-01-10 12:00
   (that is the departure time), or once the event log has any activity.
 - The predicted cruise end is the end of the last event plus the transit back to
   the port, with a P10–P90 range like other events, and is flagged late when it is
-  after the planned arrival. `Arrive` is never marked done automatically.
+  after the planned arrival. This assumes every planned event is done; see "Arriving
+  on time" for what fits. `Arrive` is never marked done automatically.
 
 Lists without these rows work as before, with no cruise start or end shown.
+
+#### Arriving on time
+
+The planned arrival is a deadline: stations are cut so the ship gets back on time.
+When `Arrive` has a planned time, aibol also simulates the cruise with that deadline,
+without changing your list or the other predictions:
+
+- In each run, a station visit is done only if the ship can finish it and still reach
+  port by the planned arrival. A visit that doesn't fit is skipped, and later visits
+  (perhaps nearer port) are still tried, in list order. The visit the ship is on now
+  is never skipped.
+- **Fits** is the share of those runs that do an event. Under 50% is **likely dropped**:
+  greyed on the full schedule, dimmed with "won't fit" on the large-print display, and
+  marked in the edit view's draft predictions, so you can see what a cut frees up
+  before publishing.
+- The full schedule's header and the large-print footer say when to **leave for port**
+  (the median start of the final transit), how many events are likely dropped and the
+  share of runs on time, or that the planned arrival **cannot be met** even going
+  straight to port.
+- Change the planned arrival (the `Arrive` row's time, here or in the edit view) and
+  the deadline moves at the next prediction.
+
+Nothing is shortened to fit: tows with an `end_time` already stop on time, but station
+work is not cut short, and which stations to drop is your decision. `schedule.json`
+has `fits_share` on each event and `cruise_times.end.deadline`.
 
 ### Tows
 

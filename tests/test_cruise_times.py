@@ -13,6 +13,7 @@ from aibol.model.tows import TowSample, TowSpeedModel
 from aibol.model.transit import TransitModel
 from aibol.plan.load import load_plan
 from aibol.predict.schedule import ScheduleInputs, SourceInfo, build_schedule
+from aibol.predict.schedule import iso as schedule_iso
 from aibol.predict.simulate import StartState, simulate
 from aibol.sources.stations import StationTable
 
@@ -236,3 +237,100 @@ def test_cruise_rows_do_not_change_the_rest(tmp_path):
     # Row ids shift by one with the Depart row first; compare in order.
     rest = [e.starts for e in with_rows if not e.kind.startswith("cruise")]
     assert rest == list(base.values())
+
+
+# --- planned arrival as a deadline ------------------------------------------
+
+
+def zulu(minutes):
+    return schedule_iso(NOW + timedelta(minutes=minutes))
+
+
+def transit_at(name, sog=10.0):
+    s = ST.lookup(name)
+    return StartState(NOW, None, s.lat, s.lon, sog)
+
+
+def test_late_stations_skipped_nearby_one_kept(tmp_path):
+    # From L4: L11 and back cannot fit in 8 h; L1, on the way to port, can.
+    plan = plan_from(tmp_path, ["L11,CTD,,,,,,", "L1,CTD,,,,,,"], dep=False, arr=8 * 60)
+    ev = by_id(run(plan, transit_at("L4")))
+    assert ev["r1"].fits_share == 0 and ev["arrive-r1"].fits_share == 0
+    assert ev["r2"].fits_share == 1 and ev["depart-r2"].fits_share == 1
+    dl = ev["cruise-end"].deadline
+    assert dl.done == [0, 200] and dl.n_runs == 200
+    assert max(dl.arrive) <= 8 * 60
+    assert med(dl.leave) == pytest.approx(med(dl.arrive) - (to("L1") - 2) / 10 * 60, abs=0.5)
+
+
+def test_current_visit_kept(tmp_path):
+    plan = plan_from(tmp_path, ["L2,CTD,,,,,,", "L1,CTD,,,,,,"], dep=False, arr=60)
+    ev = by_id(run(plan, at("L2")))
+    assert ev["r1"].fits_share == 1 and ev["r2"].fits_share == 0
+    dl = ev["cruise-end"].deadline
+    assert min(dl.earliest) > 60  # finishing L2 already misses the planned arrival
+    assert dl.arrive == dl.earliest  # nothing after L2 is done
+
+
+def test_no_planned_arrival_no_deadline(tmp_path):
+    plan = plan_from(tmp_path, ["L1,CTD,,,,,,"], dep=False, arr=None)
+    ev = by_id(run(plan, at("L1")))
+    assert ev["cruise-end"].deadline is None and ev["r1"].fits_share is None
+    plan = plan_from(tmp_path, ["L1,CTD,,,,,,"], dep=False, arr=False)
+    assert all(e.fits_share is None for e in run(plan, at("L1")))
+
+
+def test_deadline_leaves_the_as_written_times_alone(tmp_path):
+    rows = ["L1,CTD,,,,,,", "L2,CTD,,,,,,", "L3,Stingray,,,,,L4,"]
+    without = run(plan_from(tmp_path, rows, dep=False, arr=None), at("L1"))
+    with_dl = run(plan_from(tmp_path, rows, dep=False, arr=3 * 60), at("L1"))
+    assert [(e.id, e.starts, e.ends) for e in without] == [
+        (e.id, e.starts, e.ends) for e in with_dl
+    ]
+    assert with_dl[-1].deadline is not None
+
+
+def test_event_dropped_in_most_runs(tmp_path):
+    rows = ["L1,CTD,,,,,,"]
+    full = by_id(run(plan_from(tmp_path, rows, dep=False, arr=None), transit_at("L4")))
+    cut = sorted(full["cruise-end"].starts)[60]  # about 30% of runs finish L1 by then
+    plan = plan_from(tmp_path, rows, dep=False, arr=cut)
+    ev = run(plan, transit_at("L4"))
+    share = by_id(ev)["r1"].fits_share
+    assert 0.1 < share < 0.5
+    dl = schedule(plan, ev)["cruise_times"]["end"]["deadline"]
+    assert dl["dropped"] == ["r1"] and dl["n_dropped"] == 1
+    out = {e["id"]: e for e in schedule(plan, ev)["events"]}
+    assert out["r1"]["fits_share"] == round(share, 3)
+
+
+def test_leave_for_port_by(tmp_path):
+    plan = plan_from(tmp_path, ["L11,CTD,,,,,,", "L1,CTD,,,,,,"], dep=False, arr=8 * 60)
+    ev = run(plan, transit_at("L4"))
+    dl = by_id(ev)["cruise-end"].deadline
+    out = schedule(plan, ev)["cruise_times"]["end"]["deadline"]
+    assert out["planned"] == zulu(8 * 60)
+    assert out["leave_for_port"] == zulu(med(dl.leave)) and out["arrive"] == zulu(med(dl.arrive))
+    assert out["on_time_share"] == 1.0 and out["can_meet"] is True
+    assert out["dropped"] == ["r1"]
+
+
+def test_deadline_cannot_be_met(tmp_path):
+    # Straight to port from L4 takes ~5 h at 10 kn.
+    plan = plan_from(tmp_path, ["L1,CTD,,,,,,"], dep=False, arr=60)
+    ev = run(plan, transit_at("L4"))
+    out = schedule(plan, ev)["cruise_times"]["end"]["deadline"]
+    assert out["can_meet"] is False and out["on_time_share"] == 0
+    assert out["dropped"] == ["r1"]
+
+
+def test_deadline_data_and_none_without_a_planned_arrival(tmp_path):
+    rows = ["L1,CTD,,,,,,", "L2,CTD,,,,,,"]
+    plan = plan_from(tmp_path, rows, dep=False, arr=24 * 60)
+    sched = schedule(plan, run(plan, at("L1")))
+    assert all(e["fits_share"] is not None for e in sched["events"] if e["state"] != "done")
+    assert sched["cruise_times"]["end"]["deadline"]["n_dropped"] == 0
+    plan = plan_from(tmp_path, rows, dep=False, arr=None)
+    sched = schedule(plan, run(plan, at("L1")))
+    assert all(e["fits_share"] is None for e in sched["events"])
+    assert sched["cruise_times"]["end"]["deadline"] is None
