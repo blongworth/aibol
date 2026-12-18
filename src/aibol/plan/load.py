@@ -15,7 +15,21 @@ from aibol.plan.models import Plan, PlanError, PlanRow
 from aibol.sources.stations import StationTable
 
 REQUIRED = ("station", "event")
-OPTIONAL = ("id", "latitude", "longitude", "duration_min", "status", "expected_start", "notes")
+OPTIONAL = (
+    "id",
+    "latitude",
+    "longitude",
+    "duration_min",
+    "status",
+    "expected_start",
+    "notes",
+    # tow rows only: where the tow ends (a station, or a point) and when it stops
+    "end_station",
+    "end_latitude",
+    "end_longitude",
+    "end_time",
+)
+TOW_COLUMNS = ("end_station", "end_latitude", "end_longitude", "end_time")
 
 
 def _num(value: str, field: str, where: str, errors: list[str]) -> float | None:
@@ -99,6 +113,17 @@ def parse_plan(
         lon = _num(r.get("longitude", ""), "longitude", where, errors)
         dur = _num(r.get("duration_min", ""), "duration_min", where, errors)
         expected = _time(r.get("expected_start", ""), "expected_start", where, tz, errors)
+        end_lat = _num(r.get("end_latitude", ""), "end_latitude", where, errors)
+        end_lon = _num(r.get("end_longitude", ""), "end_longitude", where, errors)
+        end_time = _time(r.get("end_time", ""), "end_time", where, tz, errors)
+        if (end_lat is None) != (end_lon is None):
+            errors.append(f"{where}: give both end_latitude and end_longitude, or neither")
+        if end_lat is not None and not -90 <= end_lat <= 90:
+            errors.append(f"{where}: end_latitude {end_lat} is out of range")
+        if end_lon is not None and not -180 <= end_lon <= 180:
+            errors.append(f"{where}: end_longitude {end_lon} is out of range")
+        if end_lat is not None and not r.get("end_station"):
+            errors.append(f"{where}: end_latitude and end_longitude need an end_station name")
         if (lat is None) != (lon is None):
             errors.append(f"{where}: give both latitude and longitude, or neither")
         if lat is not None and not -90 <= lat <= 90:
@@ -139,6 +164,39 @@ def parse_plan(
 
         activity = normalizer.activity(r["event"])
         rule = normalizer.rules.get(activity) if activity else None
+        is_tow = bool(rule and rule.tow)
+        given = [c for c in TOW_COLUMNS if r.get(c)]
+        if given and not is_tow:
+            errors.append(
+                f"{where}: {', '.join(given)} {'is' if len(given) == 1 else 'are'} only for "
+                f"tows, and {r['event']!r} is not a tow"
+            )
+            continue
+        end_station = None
+        if r.get("end_station"):
+            end_name = r["end_station"]
+            end_known = stations.lookup(end_name)
+            if end_known is None and end_lat is None:
+                errors.append(
+                    f"{where}: end_station {end_name!r} is not in the station list; "
+                    "add end_latitude and end_longitude"
+                )
+                continue
+            if end_known is not None and end_lat is not None:
+                d = distance_nm(end_lat, end_lon, end_known.lat, end_known.lon)
+                if d > conflict_nm:
+                    warnings.append(
+                        f"{where}: end coordinates for {end_known.name} are {d:.1f} nm from the "
+                        "station list position; using the coordinates in the file"
+                    )
+            end_station = end_known.name if end_known else end_name
+            if end_lat is None:
+                end_lat, end_lon = end_known.lat, end_known.lon
+        if is_tow and not (end_station or end_time or dur):
+            warnings.append(
+                f"{where}: tow {r['event']!r} has no end station, end_time or duration_min, "
+                "so it has no estimate; add an end time or a planned length"
+            )
         if activity is None:
             warnings.append(
                 f"{where}: event {r['event']!r} is not in the mapping table; kept as written"
@@ -154,6 +212,13 @@ def parse_plan(
                 activity=activity or r["event"],
                 mapped=activity is not None,
                 blocking=rule.blocking if rule else True,
+                tow=is_tow,
+                end_station=end_station,
+                end_lat=end_lat,
+                end_lon=end_lon,
+                end_time=end_time,
+                deploy_min=rule.deploy_min if is_tow else 0.0,
+                recover_min=rule.recover_min if is_tow else 0.0,
                 duration_min=dur,
                 status=status,
                 expected_start=expected,
@@ -168,17 +233,20 @@ def parse_plan(
     return plan
 
 
-def apply_status(plan: Plan, log: CruiseLog | None) -> None:
+def apply_status(plan: Plan, log: CruiseLog | None, radius_nm: float = 1.0) -> None:
     """Mark rows done or in progress from the event log; `status` takes priority.
 
     Plan visits and logged station visits are matched in order: each plan visit
     looks for the next logged visit to the same station. Rows in a matched visit
     are done when an activity of the same canonical type was logged there.
+    Tow rows are matched separately, in list order, to logged tows of the same
+    activity that started at the row's station (see `_match_tows`).
     """
     for r in plan.rows:
         r.state, r.actual_start, r.actual_end = "pending", None, None
     if log is not None:
         _match(plan, log)
+        _match_tows(plan, log, radius_nm)
     for r in plan.rows:
         if r.status == "skip":
             r.state = "skip"
@@ -210,11 +278,14 @@ def _match(plan: Plan, log: CruiseLog) -> None:
     logged = _visit_candidates(log)
     j = 0
     for pv in plan.visits:
+        rows = [r for r in pv.rows if not r.tow]
+        if not rows:
+            continue  # a tow-only visit: no station work to match
         k = next((k for k in range(j, len(logged)) if logged[k][0] == pv.station), None)
         if k is None:
             break  # later plan visits have not happened yet
         pool = list(logged[k][1])
-        for r in pv.rows:
+        for r in rows:
             a = next((a for a in pool if a.activity == r.activity), None)
             if a is None:
                 continue
@@ -222,6 +293,25 @@ def _match(plan: Plan, log: CruiseLog) -> None:
             r.state = "in_progress" if a.status == "in_progress" else "done"
             r.actual_start, r.actual_end = a.start, a.end
         j = k + 1
+
+
+def _match_tows(plan: Plan, log: CruiseLog, radius_nm: float) -> None:
+    """Each tow row takes the next logged tow of its activity that started at its station."""
+    tows = [a for a in log.activities if a.tow and a.status in ("complete", "in_progress")]
+    j = 0
+    for r in (r for r in plan.rows if r.tow):
+        for k in range(j, len(tows)):
+            a = tows[k]
+            here = a.station is not None and a.station.lower() == r.station.lower()
+            if not here and a.lat is not None and a.lon is not None:
+                here = distance_nm(a.lat, a.lon, r.lat, r.lon) <= radius_nm
+            if a.activity == r.activity and here:
+                r.state = "in_progress" if a.status == "in_progress" else "done"
+                r.actual_start, r.actual_end = a.start, a.end
+                j = k + 1
+                break
+        else:
+            break  # later tows have not happened yet
 
 
 class PlanWatcher:

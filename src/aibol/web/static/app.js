@@ -103,10 +103,28 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 }
 
-function eventName(e) {
+function eventName(e, short = false) {
   if (e.kind === "arrive") return "Arrive";
   if (e.kind === "depart") return "Depart";
-  return e.activity || "";
+  const name = (short && SHORT_NAMES[e.activity]) || e.activity || "";
+  return e.tow ? `${name} ${towLine(e.tow)}` : name;
+}
+
+// A tow's line: "L11 → L6", "L8 toward L1" when predicted to stop on time before
+// reaching its end station, or "at L8" for a tow that ends where it started.
+function towLine(t) {
+  if (!t.end_station) return `at ${t.start_station}`;
+  const short = t.ended_by && !t.reaches_end_station;
+  return `${t.start_station} ${short ? "toward" : "→"} ${t.end_station}`;
+}
+
+// A tow's handling and time in the water, for the notes column.
+function towTimes(e) {
+  const t = e.tow;
+  if (!t || !t.in_water) return "";
+  const why = { time: "stops at its end time", length: "stops after its planned length" }[t.ended_by];
+  return `in the water ${local(d(t.in_water))}–${local(d(t.out_of_water))}` +
+    ` (deploy ${t.deploy_min} min, recover ${t.recover_min} min)` + (why ? `; ${why}` : "");
 }
 
 // Shorter names for the large-print view, where space is tight.
@@ -167,6 +185,7 @@ function renderDisplay() {
   const cur = data.current || {};
   const ship = data.ship || {};
   if (cur.station && cur.activity) status.textContent = `At ${cur.station} · ${cur.activity} since ${local(d(cur.activity_since))}`;
+  else if (cur.activity) status.textContent = `${cur.activity} under way since ${local(d(cur.activity_since))}`;
   else if (cur.station) status.textContent = `On station ${cur.station}`;
   else if (ship.sog_smoothed_kn != null) status.textContent = `In transit · ${ship.sog_smoothed_kn.toFixed(1)} kn`;
   else status.textContent = data.cruise ? `Cruise ${data.cruise.toUpperCase()}` : "Cruise schedule";
@@ -189,7 +208,9 @@ function renderDisplay() {
     } else {
       li.className = "now";
       time = "Now";
-      sub = v.depart ? `on station · leaves ~${local(d(v.depart.start))}` : "on station";
+      const towing = v.activities.find((a) => a.tow && a.state === "in_progress");
+      if (towing) sub = `under way · recovered ~${local(d(towing.end))}`;
+      else sub = v.depart ? `on station · leaves ~${local(d(v.depart.start))}` : "on station";
       label = v.depart ? v.depart.label : null;
     }
     const ref = v.arrive ? d(v.arrive.start) : now;
@@ -198,7 +219,9 @@ function renderDisplay() {
         const t = d(a.start);
         // Day prefix only when the event falls on a different day than the arrival.
         const when = a.state === "in_progress" ? "now" : sameDay(t, ref) ? hm(roundT(t), tz()) : local(t);
-        return `<span class="d-act${a.state === "in_progress" ? " now" : ""}">${esc(SHORT_NAMES[a.activity] || a.activity)} <span class="d-act-time">${esc(when)}</span></span>`;
+        // A tow shows when it is back on deck; for one under way that is on the right already.
+        const end = a.tow && a.state !== "in_progress" ? ` – ${sameDay(d(a.end), ref) ? hm(roundT(d(a.end)), tz()) : local(d(a.end))}` : "";
+        return `<span class="d-act${a.state === "in_progress" ? " now" : ""}">${esc(eventName(a, true))} <span class="d-act-time">${esc(when + end)}</span></span>`;
       })
       .join(`<span class="d-sep"> · </span>`);
     li.innerHTML = `
@@ -250,7 +273,7 @@ function renderSchedule() {
   const ship = data.ship || {}, cur = data.current || {};
   const pos = ship.lat != null ? `${ship.lat.toFixed(4)}, ${ship.lon.toFixed(4)}` : "unknown";
   const fields = [
-    ["Station", cur.station || (cur.last_station ? `in transit (last ${cur.last_station})` : "unknown")],
+    ["Station", cur.station || (cur.activity ? "towing" : cur.last_station ? `in transit (last ${cur.last_station})` : "unknown")],
     ["Activity", cur.activity ? `${cur.activity} since ${local(d(cur.activity_since))}` : "none"],
     ["Position", pos],
     ["Speed", ship.sog_smoothed_kn != null ? `${ship.sog_smoothed_kn.toFixed(1)} kn (30 min mean)` : "unknown"],
@@ -291,7 +314,7 @@ function renderSchedule() {
         <td>${esc(utc(d(e.start)))}</td>
         <td>${e.kind === "activity" ? esc(utc(d(e.end))) : ""}</td>
         <td>${esc(est)}</td>
-        <td>${esc(e.notes || "")}</td>
+        <td>${esc([towTimes(e), e.notes].filter(Boolean).join("; "))}</td>
       </tr>`;
     })
     .join("");

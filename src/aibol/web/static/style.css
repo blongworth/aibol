@@ -214,6 +214,8 @@ a:focus-visible { outline: 3px solid var(--now); outline-offset: 2px; }
 .e-table .ed-num { width: 6em; }
 .e-table .ed-time { width: 13.5em; }
 .e-table .ed-notes { min-width: 10em; }
+.e-table .ed-tow { white-space: nowrap; }
+.e-table .ed-tow-pos { margin-top: 2px; }
 .e-table td.ed-n { color: var(--s-muted); text-align: right; }
 .e-table td.ed-pred { white-space: nowrap; color: var(--s-muted); font-size: 13px; }
 .e-table tr.skip td:nth-child(2) { text-decoration: none; }

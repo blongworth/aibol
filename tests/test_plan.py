@@ -184,6 +184,38 @@ def test_status_done_overrides(tmp_path):
     assert [r.state for r in plan.rows] == ["done", "pending"]
 
 
+def test_tow_rows_matched_from_event_log(tmp_path):
+    plan = load(write(tmp_path, "station,event\nL11,CTD\nL11,Stingray\nL6,CTD\n"))
+    l11, l6 = ST.lookup("L11"), ST.lookup("L6")
+
+    def tow(m, action, s):
+        return Event(T0 + timedelta(minutes=m), "Sting Ray", action, None, None, s.lat, s.lon)
+
+    work = [ev(0, "CTD911", "deploy", "L11"), ev(60, "CTD911", "recover", "L11")]
+    log = process_cruise([*work, tow(90, "deploy towed", l11)], NORM, ST)
+    apply_status(plan, log)
+    assert [r.state for r in plan.rows] == ["done", "in_progress", "pending"]
+    assert plan.rows[1].actual_start == T0 + timedelta(minutes=90)
+    log = process_cruise(
+        [*work, tow(90, "deploy towed", l11), tow(570, "recover", l6)]
+        + [ev(600, "CTD911", "deploy", "L6")],
+        NORM,
+        ST,
+    )
+    apply_status(plan, log)
+    assert [r.state for r in plan.rows] == ["done", "done", "in_progress"]
+
+
+def test_tow_from_another_station_does_not_match(tmp_path):
+    plan = load(write(tmp_path, "station,event\nL8,Stingray\n"))
+    l2 = ST.lookup("L2")
+    log = process_cruise(
+        [Event(T0, "Sting Ray", "deploy towed", None, None, l2.lat, l2.lon)], NORM, ST
+    )
+    apply_status(plan, log)
+    assert plan.rows[0].state == "pending"
+
+
 # --- 10.1 expected start ------------------------------------------------------
 
 
@@ -203,3 +235,93 @@ def test_expected_start_unreadable(tmp_path):
     with pytest.raises(PlanError) as e:
         load_plan(p, ST, NORM, 2.0, "America/New_York")
     assert "row 1" in e.value.errors[0] and "expected_start" in e.value.errors[0]
+
+
+# --- tow rows -------------------------------------------------------------------
+
+
+def test_tow_along_the_transect(tmp_path):
+    plan = load(write(tmp_path, "station,event,end_station\nL1.5,Stingray,L4.5\n"))
+    [r] = plan.rows
+    l45 = ST.lookup("L4.5")
+    assert r.tow and r.station == "L1.5" and r.end_station == "L4.5"
+    assert (r.end_lat, r.end_lon) == (l45.lat, l45.lon)
+
+
+def test_tow_ending_at_unlisted_point(tmp_path):
+    plan = load(
+        write(
+            tmp_path,
+            "station,event,end_station,end_latitude,end_longitude\nL1.5,Stingray,T1,40.5,-70.9\n",
+        )
+    )
+    r = plan.rows[0]
+    assert (r.end_station, r.end_lat, r.end_lon) == ("T1", 40.5, -70.9)
+
+
+def test_adaptive_tow_stays_at_start(tmp_path):
+    plan = load(write(tmp_path, "station,event,duration_min\nL8,Stingray,480\n"))
+    v = plan.visits[0]
+    assert v.rows[0].end_station is None
+    l8 = ST.lookup("L8")
+    assert v.end_position == (l8.lat, l8.lon)
+
+
+def test_end_station_on_non_tow_row(tmp_path):
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, "station,event,end_station\nL4,CTD,L5\n"))
+    assert e.value.errors == [
+        "row 1 (line 2): end_station is only for tows, and 'CTD' is not a tow"
+    ]
+
+
+def test_unknown_end_station_without_coordinates(tmp_path):
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, "station,event,end_station\nL1.5,Stingray,T9\n"))
+    assert "row 1" in e.value.errors[0] and "'T9'" in e.value.errors[0]
+
+
+def test_tow_end_time_local(tmp_path):
+    p = write(tmp_path, "station,event,end_station,end_time\nL8,Stingray,L1,2027-01-04 21:00\n")
+    plan = load_plan(p, ST, NORM, 2.0, "America/New_York")
+    assert plan.rows[0].end_time == datetime(2027, 1, 5, 2, 0, tzinfo=UTC)
+
+
+def test_end_time_on_non_tow_row(tmp_path):
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, "station,event,end_time\nL4,Bongo,2027-01-04 21:00\n"))
+    assert "row 1" in e.value.errors[0] and "end_time" in e.value.errors[0]
+
+
+def test_end_time_unreadable(tmp_path):
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, "station,event,end_time\nL8,Stingray,dusk\n"))
+    assert "end_time 'dusk'" in e.value.errors[0]
+
+
+def test_tow_without_end_condition_warns(tmp_path):
+    plan = load(write(tmp_path, "station,event\nL8,Stingray\n"))
+    assert plan.rows[0].tow and not plan.rows[0].end_conditions
+    assert any("has no estimate" in w for w in plan.warnings)
+
+
+def test_station_work_then_tow(tmp_path):
+    plan = load(
+        write(
+            tmp_path,
+            "station,event,end_station\nL11,CTD,\nL11,Bongo,\nL11,Stingray,L6\nL6,CTD,\n",
+        )
+    )
+    vs = plan.visits
+    assert [v.station for v in vs] == ["L11", "L6"]
+    assert [r.activity for r in vs[0].rows] == ["CTD", "Bongo Net", "Sting Ray"]
+    l6 = ST.lookup("L6")
+    assert vs[0].tow is not None and vs[0].end_position == (l6.lat, l6.lon)
+
+
+def test_same_station_after_a_tow(tmp_path):
+    plan = load(write(tmp_path, "station,event,duration_min\nL8,Stingray,480\nL8,CTD,\n"))
+    assert [(v.station, [r.activity for r in v.rows]) for v in plan.visits] == [
+        ("L8", ["Sting Ray"]),
+        ("L8", ["CTD"]),
+    ]

@@ -25,3 +25,19 @@ def test_backtest_on_en727_fixture_without_history():
     rep = report(out)
     assert rep["overall"]["n"] == len(out)
     assert set(rep["by_lead_time"]) == {"0-2 h", "2-6 h", "6-12 h", "12-24 h", ">24 h"}
+
+
+def test_replay_plan_includes_tows():
+    from aibol.events.visits import process_cruise
+    from aibol.predict.backtest import plan_from_log
+
+    st, names = StationTable.packaged(), Normalizer.from_yaml()
+    log = process_cruise(load_fixture(), names, st)
+    plan = plan_from_log(log, st, names)
+    tows = [r for r in plan.rows if r.tow]
+    logged = [a for a in log.activities if a.tow and a.status == "complete"]
+    assert tows and len(tows) == len(logged)
+    assert all(r.end_station and r.end_lat is not None for r in tows)
+    assert all(r.deploy_min == 30 for r in tows)
+    starts = [r.row for r in plan.rows]
+    assert starts == list(range(1, len(plan.rows) + 1))

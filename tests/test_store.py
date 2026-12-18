@@ -55,3 +55,20 @@ def test_changes_summary():
     ]
     assert changes(a, b) == ["L2 Bongo: changed", "L3 CTD: added", "L1 CTD: removed"]
     assert changes(a, a[::-1]) == ["rows reordered"]
+
+
+def test_tow_end_columns_round_trip(tmp_path):
+    plan = tmp_path / "events.csv"
+    plan.write_text("id,station,event\na1,L1.5,Stingray\n")
+    store = PlanStore(plan, StationTable.packaged(), Normalizer.from_yaml(), "America/New_York")
+    rows = store.published()["rows"]
+    rows[0] |= {"end_station": "L4.5", "end_time": "2027-01-04T21:00"}
+    saved = store.save_draft(rows, "Ann")
+    assert saved["errors"] == []
+    store.publish("Ann")
+    text = plan.read_text()
+    assert "end_station" in text and "L4.5" in text
+    assert "2027-01-05T02:00Z" in text  # stored in UTC
+    [row] = store.published()["rows"]
+    assert row["end_station"] == "L4.5"
+    assert row["end_time"] == "2027-01-04T21:00"  # shown in the display time zone

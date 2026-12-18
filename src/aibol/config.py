@@ -9,7 +9,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 DEFAULT_CONFIG_FILE = Path("aibol.toml")
 
@@ -44,6 +44,15 @@ class Thresholds(_Section):
     stopped_kn: float = Field(1.0, ge=0)
     max_speed_kn: float = Field(20.0, gt=0)
     sog_window_min: float = Field(30.0, gt=0)
+    # Plausible tow speeds made good, for history samples and planned tows.
+    tow_speed_min_kn: float = Field(1.5, gt=0)
+    tow_speed_max_kn: float = Field(7.0, gt=0)
+
+    @model_validator(mode="after")
+    def _tow_range(self) -> Thresholds:
+        if self.tow_speed_min_kn >= self.tow_speed_max_kn:
+            raise ValueError("tow_speed_min_kn must be less than tow_speed_max_kn")
+        return self
 
 
 class Model(_Section):

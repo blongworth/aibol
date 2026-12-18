@@ -1,9 +1,10 @@
 """Replay a past cruise to measure prediction error and interval coverage.
 
 The events list for the replay is the cruise's actual sequence of station
-visits and blocking activities, so the backtest measures timing only, not plan
-changes. At each replay time T, only data up to T is used: events logged by T,
-the track up to T, and past cruises other than this one. Each prediction of a
+visits, blocking activities and tows (each tow ending at its logged recover
+station or position), so the backtest measures timing only, not plan changes.
+At each replay time T, only data up to T is used: events logged by T, the
+track up to T, and past cruises other than this one. Each prediction of a
 not-yet-started activity is compared with when it actually started.
 """
 
@@ -14,11 +15,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from aibol.config import Config
+from aibol.events.activities import Activity
 from aibol.events.normalize import Event, Normalizer
 from aibol.events.track import Track
 from aibol.events.visits import CruiseLog, current_status, process_cruise, transit_legs
 from aibol.geo import distance_nm
 from aibol.model.durations import DurationModel
+from aibol.model.tows import TowSpeedModel
 from aibol.model.transit import TransitModel
 from aibol.plan.load import apply_status
 from aibol.plan.models import Plan, PlanRow
@@ -38,15 +41,23 @@ class Outcome:
     inside: bool | None  # None when no interval was shown
 
 
-def plan_from_log(log: CruiseLog, stations: StationTable) -> Plan:
+def plan_from_log(log: CruiseLog, stations: StationTable, names: Normalizer | None = None) -> Plan:
+    items = [(v.start, v) for v in log.visits]
+    items += [(a.start, a) for a in log.activities if a.tow and a.status == "complete"]
     rows = []
-    for v in log.visits:
-        s = stations.lookup(v.station)
-        for a in v.activities:
+    for _, it in sorted(items, key=lambda x: x[0]):
+        if isinstance(it, Activity):
+            row = _tow_row(it, stations, names)
+            if row is not None:
+                row.row = len(rows) + 1
+                rows.append(row)
+            continue
+        s = stations.lookup(it.station)
+        for a in it.activities:
             rows.append(
                 PlanRow(
                     row=len(rows) + 1,
-                    station=v.station,
+                    station=it.station,
                     lat=s.lat,
                     lon=s.lon,
                     event=a.activity,
@@ -56,6 +67,32 @@ def plan_from_log(log: CruiseLog, stations: StationTable) -> Plan:
                 )
             )
     return Plan(rows)
+
+
+def _tow_row(a: Activity, stations: StationTable, names: Normalizer | None) -> PlanRow | None:
+    """A logged tow as a tow row ending at its recover station (or position)."""
+    start = stations.lookup(a.station)
+    lat, lon = (start.lat, start.lon) if start else (a.lat, a.lon)
+    if lat is None or a.end_lat is None:
+        return None  # nowhere to start or end
+    end = stations.lookup(a.end_station)
+    rule = names.rules.get(a.activity) if names else None
+    return PlanRow(
+        row=0,
+        station=a.station or f"{lat:.3f},{lon:.3f}",
+        lat=lat,
+        lon=lon,
+        event=a.activity,
+        activity=a.activity,
+        mapped=True,
+        blocking=True,
+        tow=True,
+        end_station=a.end_station or "recover position",
+        end_lat=end.lat if end else a.end_lat,
+        end_lon=end.lon if end else a.end_lon,
+        deploy_min=rule.deploy_min if rule else 0.0,
+        recover_min=rule.recover_min if rule else 0.0,
+    )
 
 
 def _sog(track: Track, at: datetime, window_min: float) -> float | None:
@@ -82,14 +119,19 @@ def backtest_cruise(
     th = cfg.thresholds
     r = th.station_radius_nm
     full = process_cruise(events, names, stations, track, r)
-    plan_full = plan_from_log(full, stations)
-    apply_status(plan_full, full)
+    plan_full = plan_from_log(full, stations, names)
+    apply_status(plan_full, full, r)
     actual = {row.row: row.actual_start for row in plan_full.rows}
 
     others = {k: v for k, v in history.items() if k != cruise}
     hist_acts = [a for lg in others.values() for a in lg.activities]
     hist_visits = [v for lg in others.values() for v in lg.visits]
-    hist_legs = [leg for lg in others.values() for leg in transit_legs(lg.visits, stations, r)]
+    th_kn = (th.tow_speed_min_kn, th.tow_speed_max_kn)
+    hist_legs = [
+        leg
+        for lg in others.values()
+        for leg in transit_legs(lg.visits, stations, r, activities=lg.activities)
+    ]
 
     if not full.visits:
         return []
@@ -101,7 +143,7 @@ def backtest_cruise(
         tr = Track([f for f in track.fixes if f.time <= t])
         log = process_cruise(evs, names, stations, tr, r)
         plan = copy.deepcopy(plan_full)
-        apply_status(plan, log)
+        apply_status(plan, log, r)
         last = tr.fixes[-1] if tr.fixes else None
         cur = current_status(
             log, stations, last.lat if last else None, last.lon if last else None, r
@@ -117,12 +159,15 @@ def backtest_cruise(
         )
         transit = TransitModel(
             hist_legs,
-            transit_legs(log.visits, stations, r),
+            transit_legs(log.visits, stations, r, activities=log.activities),
             th.min_samples,
             cfg.model.current_weight,
             cfg.model.default_transit_kn,
             th.stopped_kn,
             th.max_speed_kn,
+        )
+        tows = TowSpeedModel.build(
+            hist_acts, log.activities, th.min_samples, cfg.model.current_weight, *th_kn
         )
         start = StartState(
             t,
@@ -131,7 +176,7 @@ def backtest_cruise(
             last.lon if last else None,
             _sog(tr, t, th.sog_window_min),
         )
-        for ev in simulate(plan, start, durations, transit, r, n_runs, cfg.model.seed):
+        for ev in simulate(plan, start, durations, transit, r, n_runs, cfg.model.seed, tows=tows):
             if ev.kind != "activity" or ev.row.state != "pending":
                 continue
             a = actual.get(ev.row.row)
