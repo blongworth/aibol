@@ -380,7 +380,8 @@ window.addEventListener("pageshow", (ev) => {
   // Back from the browser's page cache: the lock was given up when the page was hidden.
   if (ev.persisted && currentView === "edit") edEnter();
 });
-route();
+// The first route waits for every script: opening #edit directly needs edit.js loaded.
+document.addEventListener("DOMContentLoaded", route);
 window.addEventListener("resize", () => parseHash().view === "display" && renderDisplay());
 load();
 setInterval(load, 60000); // new data
