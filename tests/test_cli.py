@@ -65,5 +65,8 @@ def test_cruise_dir_needs_settings(tmp_path, monkeypatch, capsys):
         main(["-C", str(tmp_path), "check-plan"])
     assert "has no aibol.toml" in capsys.readouterr().err
     with pytest.raises(SystemExit):
+        main(["-C", str(tmp_path), "--config", "custom.toml", "check-plan"])
+    assert "has no aibol.toml" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
         main(["-C", str(tmp_path / "nope"), "check-plan"])
     assert "no such cruise folder" in capsys.readouterr().err

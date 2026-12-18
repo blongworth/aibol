@@ -305,9 +305,12 @@ The example settings' `ship_url` points at taffrail on the same box
 sudo aibol -C ar110 build-history    # only if the history cache was not copied over
 sudo aibol -C ar110 check-plan
 sudo sed -i 's/^AIBOL_CRUISE=.*/AIBOL_CRUISE=ar110/' /etc/default/aibol
-sudo systemctl restart aibol
+sudo systemctl enable aibol && sudo systemctl restart aibol
 journalctl -u aibol -f
 ```
+
+The installer leaves the service off until `AIBOL_CRUISE` names a cruise folder with an
+`aibol.toml`, so a fresh box does not restart it in a loop.
 
 Changing cruises is the last three lines: the previous cruise's folder stays in
 `/var/lib/aibol/cruises/`.

@@ -312,8 +312,8 @@ def enter_cruise_dir(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     d = args.cruise_dir
     if not d.is_dir():
         parser.error(f"-C {d}: no such cruise folder")
+    if not (d / "aibol.toml").is_file():
+        parser.error(f"-C {d}: the cruise folder has no aibol.toml")
     os.chdir(d)
     if args.config is None:
-        if not Path("aibol.toml").is_file():
-            parser.error(f"-C {d}: the cruise folder has no aibol.toml")
         args.config = Path("aibol.toml")

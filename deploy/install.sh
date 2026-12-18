@@ -81,16 +81,22 @@ install -m 755 "$APP_DIR/deploy/aibol-cli.sh" /usr/local/bin/aibol
 echo "== systemd unit"
 install -m 644 "$APP_DIR/deploy/aibol.service" /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --quiet aibol.service
-systemctl restart aibol.service
-
-echo "== done"
-systemctl --no-pager --lines=5 status aibol.service || true
 cruise=$(sed -n 's/^AIBOL_CRUISE=//p' "$ACTIVE")
 if [[ -z $cruise || ! -e $DATA_DIR/cruises/$cruise/aibol.toml ]]; then
-  echo "next: copy a cruise folder to $DATA_DIR/cruises/<cruise>/ (with its aibol.toml)," \
-    "set AIBOL_CRUISE in $ACTIVE, then: systemctl restart aibol"
+  # No usable active cruise yet: starting (now or at boot) would fail and restart in a loop.
+  systemctl disable --now --quiet aibol.service 2>/dev/null || true
+  echo "   not enabled or started: no active cruise with an aibol.toml"
 else
+  systemctl enable --quiet aibol.service
+  systemctl restart aibol.service
+fi
+
+echo "== done"
+if [[ -z $cruise || ! -e $DATA_DIR/cruises/$cruise/aibol.toml ]]; then
+  echo "next: copy a cruise folder to $DATA_DIR/cruises/<cruise>/ (with its aibol.toml)," \
+    "set AIBOL_CRUISE in $ACTIVE, then: systemctl enable --now aibol"
+else
+  systemctl --no-pager --lines=5 status aibol.service || true
   port=$(grep -E '^port *=' "$DATA_DIR/cruises/$cruise/aibol.toml" | grep -oE '[0-9]+' | head -1 || true)
   echo "cruise $cruise; schedule: http://$(hostname).local:${port:-8080}  (wall screen: add #display)"
 fi
