@@ -366,8 +366,8 @@ uv run aibol -C ~/aibol-data/cruises/ar110 accuracy   # predicted vs actual star
   cruise's vessel (`vessel`, or the letters of `cruise`: `ar106` is `ar`) plus
   this cruise, when they give at least `min_samples` examples. Otherwise all
   ships are used, with this ship's past cruises weighted 2x (`vessel_weight`
-  under `[model]`). This applies to each activity's duration, station approach
-  and overhead, transit speed and tow speed. `schedule.json` (`model`) and
+  under `[model]`). This applies to transit speed and tow speed; activity
+  durations, station approach and overhead use all ships equally. `schedule.json` (`model`) and
   `aibol run --once` show which was used. `aibol backtest <cruise>` uses the
   replayed cruise's own ship.
 - The range is P10–P90: in about 8 of 10 cases the event should start inside it.

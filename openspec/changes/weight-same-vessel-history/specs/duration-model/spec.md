@@ -17,27 +17,34 @@ The system SHALL take a past cruise's vessel from the letters that start its cru
 - **WHEN** neither `vessel` nor `cruise` is set
 - **THEN** every distribution uses all ships with equal weight, as before this change
 
+### Requirement: Durations not weighted by vessel
+Activity durations, station approach and station overhead SHALL use samples from all ships, unweighted by vessel.
+
+#### Scenario: Ring Net from all ships
+- **WHEN** the current vessel is `ar`, and past cruises give 5 Armstrong and 7 Endeavor Ring Net samples
+- **THEN** the Ring Net distribution uses all 12 samples, each weighted 1
+
 ### Requirement: Same-vessel history
-Each duration distribution (every activity, station approach and station overhead), the transit speed distribution and the tow speed distribution SHALL use only past cruises on the current vessel, plus the current cruise, when those give at least `min_samples` usable samples.
+The transit speed distribution and the tow speed distribution SHALL use only past cruises on the current vessel, plus the current cruise, when those give at least `min_samples` usable samples.
 
 #### Scenario: Enough Armstrong transits
 - **WHEN** the current vessel is `ar` and past Armstrong cruises give 90 usable transit legs
 - **THEN** the transit speed distribution uses only those legs and the current cruise's legs, and no Endeavor legs
 
 #### Scenario: Current cruise counts toward the minimum
-- **WHEN** past Armstrong cruises give 3 Ring Net samples, the current cruise gives 2, and `min_samples` is 5
-- **THEN** the Ring Net distribution uses those 5 samples only
+- **WHEN** past Armstrong cruises give 3 usable tows, the current cruise gives 2, and `min_samples` is 5
+- **THEN** the tow speed distribution uses those 5 tows only
 
 ### Requirement: Vessel weighting when all ships are needed
 When the current vessel's samples are fewer than `min_samples`, the distribution SHALL use samples from all ships. Each sample SHALL be weighted `vessel_weight` (setting, default 2) when from a past cruise on the current vessel, 1 when from another ship, and `current_weight` when from the current cruise.
 
 #### Scenario: Few same-vessel samples
-- **WHEN** past Armstrong cruises give 2 Ring Net samples, Endeavor cruises give 7, there are no current samples, and `min_samples` is 5
-- **THEN** the Ring Net distribution uses all 9 samples, with the 2 Armstrong samples weighted 2 and the Endeavor samples weighted 1
+- **WHEN** past Armstrong cruises give 2 usable tows, Endeavor cruises give 7, there are no current tows, and `min_samples` is 5
+- **THEN** the tow speed distribution uses all 9 tows, with the 2 Armstrong tows weighted 2 and the Endeavor tows weighted 1
 
 ### Requirement: Reporting the history used
-The model summary SHALL report, for each distribution, whether it used the same vessel or all ships, and how many of its samples are from past cruises on the current vessel.
+The model summary SHALL report, for the transit and tow speed distributions, whether it used the same vessel or all ships, and how many of its samples are from past cruises on the current vessel.
 
 #### Scenario: Summary in the schedule data file
-- **WHEN** transit speed uses Armstrong legs only and Ring Net uses all ships
-- **THEN** the model summary shows transit as "same vessel" with its Armstrong count, and Ring Net as "all ships" with its Armstrong count
+- **WHEN** transit speed uses Armstrong legs only and tow speed uses all ships
+- **THEN** the model summary shows transit as "same vessel" with its Armstrong count, and tow speed as "all ships" with its Armstrong count

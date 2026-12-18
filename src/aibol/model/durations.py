@@ -17,7 +17,6 @@ from typing import Literal
 
 from aibol.events.activities import Activity
 from aibol.events.visits import Visit
-from aibol.model.vessel import pool
 
 Basis = Literal["history", "manual", "plan-based", "no-estimate"]
 OVERHEAD = "station overhead"  # time on station between and after activities
@@ -69,8 +68,6 @@ class Estimate:
     n_inferred: int = 0
     planned_min: float | None = None
     median_history_only: float | None = None
-    history_pool: str | None = None
-    n_same_vessel: int = 0
     _cum: list[float] = field(default_factory=list, repr=False)
 
     def __post_init__(self):
@@ -129,8 +126,6 @@ class Estimate:
             "p90_min": self.quantile(0.9),
             "median_past_cruises_only_min": self.median_history_only,
             "planned_min": self.planned_min,
-            "history_pool": self.history_pool,
-            "n_same_vessel": self.n_same_vessel,
         }
 
 
@@ -144,13 +139,9 @@ class DurationModel:
         max_duration_min: float = 600.0,
         history_visits: list[Visit] | None = None,
         current_visits: list[Visit] | None = None,
-        vessel: str | None = None,
-        vessel_weight: float = 2.0,
     ):
         self.min_samples = min_samples
         self.current_weight = current_weight
-        self.vessel = vessel
-        self.vessel_weight = vessel_weight
         self.max_duration_min = max_duration_min
         self.samples: dict[str, list[Sample]] = {}
         self.excluded: list[Excluded] = []
@@ -189,15 +180,6 @@ class DurationModel:
 
     def estimate(self, activity: str, planned_min: float | None = None) -> Estimate:
         ss = self.samples.get(activity, [])
-        p = pool(
-            [s.cruise for s in ss],
-            [s.current for s in ss],
-            self.vessel,
-            self.min_samples,
-            self.vessel_weight,
-            self.current_weight,
-        )
-        ss = [ss[i] for i in p.keep]
         hist_only = [s.minutes for s in ss if not s.current]
         common = dict(
             n=len(ss),
@@ -208,11 +190,15 @@ class DurationModel:
             median_history_only=(
                 weighted_quantile(hist_only, [1.0] * len(hist_only), 0.5) if hist_only else None
             ),
-            history_pool=p.label,
-            n_same_vessel=p.n_same_vessel,
         )
         if len(ss) >= self.min_samples:
-            return Estimate(activity, "history", [s.minutes for s in ss], p.weights, **common)
+            return Estimate(
+                activity,
+                "history",
+                [s.minutes for s in ss],
+                [self.current_weight if s.current else 1.0 for s in ss],
+                **common,
+            )
         if planned_min:
             return Estimate(activity, "plan-based", **common)
         return Estimate(activity, "no-estimate", **common)
@@ -228,12 +214,5 @@ class DurationModel:
     def _station_time(self, name: str) -> Estimate:
         e = self.estimate(name, None)
         if e.basis == "no-estimate":
-            return Estimate(
-                name,
-                "plan-based",
-                planned_min=0.0,
-                n=e.n,
-                history_pool=e.history_pool,
-                n_same_vessel=e.n_same_vessel,
-            )
+            return Estimate(name, "plan-based", planned_min=0.0, n=e.n)
         return e

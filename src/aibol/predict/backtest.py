@@ -159,8 +159,6 @@ def backtest_cruise(
             cfg.model.max_duration_min,
             hist_visits,
             log.visits,
-            vessel,
-            vw,
         )
         transit = TransitModel(
             hist_legs,

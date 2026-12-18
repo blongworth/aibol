@@ -30,7 +30,7 @@ The current vessel is `cfg.vessel or vessel_of(cfg.cruise)`.
 
 *Alternative:* read the vessel from the NES-LTER API cruise metadata during `build-history`. Rejected: it needs a cache rebuild, and the ids are already consistent.
 
-**2. One helper picks the pool and the weights, used by all three models.**
+**2. One helper picks the pool and the weights, used by the transit and tow speed models.**
 
 ```python
 def pool(samples, vessel_of_sample, is_current, vessel, min_samples, vessel_weight, current_weight)
@@ -43,7 +43,6 @@ def pool(samples, vessel_of_sample, is_current, vessel, min_samples, vessel_weig
 With `vessel` unset, `vessel_weight` never applies, so the result equals today's.
 
 Each model calls it per distribution:
-- `DurationModel.estimate()` per activity (including approach and overhead)
 - `TransitModel.__init__` once
 - `TowSpeedModel.__post_init__` once
 
@@ -63,6 +62,18 @@ Each distribution's summary gains:
 - `n_same_vessel`: past same-vessel samples
 
 `run --once` prints the pool on the existing model lines.
+
+**6. Transit and tow speed only.**
+The first version also weighted activity durations, approach and overhead. A leave-one-out backtest of all 27 cached cruises (every 4 h, 200 runs) compared no weighting, transit and tow only, and all models:
+
+| | none | transit/tow | all models |
+|---|---|---|---|
+| median error, all predictions | 238 min | 225 | 234 |
+| Armstrong (7 cruises) | 276, bias +207 | 182, +20 | 190, −14 |
+| Endeavor (16) | 196, +28 | 207, +81 | 207, +83 |
+| Sharp (3) | 363 | 409 | 557 |
+
+Duration weighting added nothing for Armstrong and hurt ships with thin history, so durations stay unweighted. Transit weighting helps Armstrong a lot but is mixed elsewhere: recent Endeavor cruises (EN687–EN727) all got worse, which suggests that how recent a cruise is matters more than which ship. Recency weighting is left for a later change.
 
 ## Risks / Trade-offs
 

@@ -104,29 +104,12 @@ def test_pool_without_vessel_is_unchanged():
 # --- the models
 
 
-def test_duration_same_vessel():
-    hist = [act(30, "ar1")] * 3 + [act(90, "en1")] * 7
-    cur = [act(40, "ar106")] * 2
-    e = DurationModel(hist, cur, min_samples=5, vessel="ar").estimate("Ring Net")
-    assert e.basis == "history" and e.history_pool == SAME_VESSEL
-    assert sorted(e.samples) == [30, 30, 30, 40, 40] and e.n == 5
-    assert e.median < 90
-    s = e.summary()
-    assert s["history_pool"] == SAME_VESSEL and s["n_same_vessel"] == 3
-
-
-def test_duration_all_ships_weighted():
-    hist = [act(30, "ar1")] * 2 + [act(90, "en1")] * 7
-    e = DurationModel(hist, [], min_samples=5, vessel="ar").estimate("Ring Net")
-    assert e.basis == "history" and e.history_pool == ALL_SHIPS and e.n == 9
-    assert e.weights == [2.0, 2.0] + [1.0] * 7
-    assert e.summary()["n_same_vessel"] == 2
-
-
-def test_duration_without_vessel_matches_before():
-    hist = [act(30, "ar1")] * 2 + [act(90, "en1")] * 7
+def test_durations_use_all_ships():
+    """Vessel weighting covers transit and tow speed only; durations pool all ships."""
+    hist = [act(30, "ar1")] * 5 + [act(90, "en1")] * 7
     e = DurationModel(hist, [], min_samples=5).estimate("Ring Net")
-    assert e.history_pool is None and e.weights == [1.0] * 9
+    assert e.n == 12 and e.weights == [1.0] * 12
+    assert "history_pool" not in e.summary()
 
 
 def test_transit_same_vessel():
@@ -155,7 +138,7 @@ def test_tow_speed_same_vessel_and_all_ships():
 
 
 def test_summary_in_the_schedule_data_file(tmp_path):
-    """Transit from Armstrong legs only, Ring Net from all ships."""
+    """Transit from Armstrong legs only; durations are not weighted by vessel."""
     from test_runner import setup
 
     runner, _ = setup(tmp_path)
@@ -169,7 +152,7 @@ def test_summary_in_the_schedule_data_file(tmp_path):
     assert model["transit"]["history_pool"] == SAME_VESSEL
     assert model["transit"]["n_same_vessel"] == 6
     ring = next(a for a in model["activities"] if a["activity"] == "Ring Net")
-    assert ring["history_pool"] == ALL_SHIPS and ring["n_same_vessel"] == 2
+    assert ring["n"] == 9 and "history_pool" not in ring  # durations: all ships, unweighted
     lines = model_lines(model)
     assert lines[0] == "model: vessel ar"
     assert any("transit 9" in ln and "same vessel" in ln for ln in lines)

@@ -156,8 +156,6 @@ class Runner:
             cfg.model.max_duration_min,
             self.hist_visits,
             log.visits,
-            cfg.current_vessel,
-            cfg.model.vessel_weight,
         )
         transit = TransitModel(
             self.hist_legs,
