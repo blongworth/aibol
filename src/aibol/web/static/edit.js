@@ -259,6 +259,7 @@ function edPredictionCell(row) {
   if (edHasDraft && !edDraftEvents) return ["—", "", "fix the errors above to see predictions"];
   if (!p) return ["", "", ""];
   let s = local(d(p.start));
+  if (dropped(p)) s += ` · likely dropped (${pct(p.fits_share)})`;
   if (p.label === "manual" && p.manual_weight > 0) s += ` · manual ${Math.round(p.manual_weight * 100)}%`;
   else if (p.label) s += ` · ${p.label}`;
   else if (p.start_p10) s += ` (${range(p.start_p10, p.start_p90)})`;
@@ -391,6 +392,7 @@ function renderEditStatus() {
 function edFillPrediction(cell, [text, delta, title]) {
   cell.innerHTML = esc(text) + (delta ? ` <span class="ed-delta">${esc(delta)}</span>` : "");
   cell.title = title;
+  cell.classList.toggle("dropped", text.includes("likely dropped"));
 }
 
 // Full redraw of the table only on load and on structural changes; typing must not lose focus.
