@@ -23,6 +23,7 @@ from aibol.geo import distance_nm
 from aibol.model.durations import DurationModel
 from aibol.model.tows import TowSpeedModel
 from aibol.model.transit import TransitModel
+from aibol.model.vessel import vessel_of
 from aibol.plan.load import apply_status
 from aibol.plan.models import Plan, PlanRow
 from aibol.predict.record import _summarize
@@ -118,6 +119,8 @@ def backtest_cruise(
 ) -> list[Outcome]:
     th = cfg.thresholds
     r = th.station_radius_nm
+    vessel = vessel_of(cruise)  # the replayed cruise's ship, not the `vessel` setting
+    vw = cfg.model.vessel_weight
     full = process_cruise(events, names, stations, track, r)
     plan_full = plan_from_log(full, stations, names)
     apply_status(plan_full, full, r)
@@ -165,9 +168,11 @@ def backtest_cruise(
             cfg.model.default_transit_kn,
             th.stopped_kn,
             th.max_speed_kn,
+            vessel,
+            vw,
         )
         tows = TowSpeedModel.build(
-            hist_acts, log.activities, th.min_samples, cfg.model.current_weight, *th_kn
+            hist_acts, log.activities, th.min_samples, cfg.model.current_weight, *th_kn, vessel, vw
         )
         start = StartState(
             t,
