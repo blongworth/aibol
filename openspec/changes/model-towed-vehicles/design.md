@@ -31,8 +31,8 @@ See proposal.md for why. Current state that shapes the approach:
 A tow is still deploy-recover paired; what differs is that it blocks the ship and moves it. A flag keeps pairing logic untouched and lets other gear become a tow by configuration. `deploy_min` and `recover_min` live beside it so each towed instrument carries its own handling time. A tow implies `blocking: true`; loading the table SHALL reject `tow: true` with `blocking: false`.
 *Alternative:* a global `[model] tow_deploy_min` setting. Rejected: handling differs by gear, and the table already holds per-activity behaviour.
 
-**2. `end_station` / `end_latitude` / `end_longitude` columns, resolved exactly like `station`.**
-Same lookup, same unknown-station rule, same conflict warning, so users learn nothing new. Empty end station means "ends where it started", which covers adaptive tows and vertical profiles without a special value.
+**2. `end_station` / `end_latitude` / `end_longitude` and `end_time` columns, read like `station` and `expected_start`.**
+Same lookup, same unknown-station rule, same conflict warning, same time parsing (no offset means the display time zone), so users learn nothing new. Empty end station means "stays where it started", which covers adaptive tows and vertical profiles without a special value. `end_time` is a clock time and `duration_min` a length; both are kept because plans use both ("tow until 21:00", "tow for 6 h"), and they behave differently when deployment slips (an end time shortens the tow, a length does not).
 *Alternative:* a separate tow table or a "to" row after the tow. Rejected: it breaks the one-row-per-activity model the edit view, drafts and accuracy records rely on.
 
 **3. A tow row closes its visit.**
@@ -42,9 +42,13 @@ Same lookup, same unknown-station rule, same conflict warning, so users learn no
 For a visit ending in a tow: approach (if arriving) → station activities → deployment allowance → time in the water → recovery allowance → depart from the end position. The station overhead draw is skipped for such visits, because history's overhead (time on station after the last activity) is largely the time spent preparing whatever comes next — here, the deployment. A tow-only visit skips the approach draw too.
 *Alternative:* keep overhead and add allowances on top. Rejected: double-counts handling by roughly 30–60 minutes per tow.
 
-**5. Time in the water: `duration_min` first, else distance ÷ drawn tow speed.**
-Tows are run to a plan (a set line or a set number of hours), so a planned length is better information than any history draw; history's spread of tow lengths (2–11 h) reflects different plans, not uncertainty about one tow. Without a planned length, distance ÷ speed uses the steadier quantity (speed, ~4.4 kn) and gives a real P10–P90. A planned tow is marked plan-based, which means events after it get no interval; that is the honest label for a length nobody measured, and the existing gating rules already handle it.
-*Alternative:* treat a planned tow length as exact and leave the basis unchanged. Rejected for now: it would show history-based intervals that depend on an unmeasured number.
+**5. Time in the water: the first end condition reached, per simulation run.**
+Tows are planned to end at a station, at a clock time, or after a length; a row may give several, and the tow stops at whichever comes first. In each run: time to the station = distance ÷ drawn tow speed; time to the end time = `end_time` − that run's deployment time (floored at 0, with a note when deployment comes after it); length = `duration_min`. The run uses the minimum. A planned limit is better information than history's spread of tow lengths (2–11 h, which reflects different plans), and distance ÷ speed uses the steadier quantity (~4.4 kn) with a real P10–P90. The tow's basis is the weakest of the conditions given (history for distance with enough tows, manual for an end time, plan-based for a length), so a planned tow gives later events no interval; that is the honest label for a limit nobody measured.
+*Alternatives:* a fixed precedence (length beats station, say) — rejected, it ignores the user's rule that the first limit reached ends the tow; treating a planned limit as exact and keeping the history basis — rejected for now, it would show intervals that depend on an unmeasured number.
+
+**5a. End position: the end station if reached, otherwise part-way along the tow line.**
+When a run ends by time or length before reaching the end station, the ship is at the point along the great-circle line from start to end station at the distance covered (drawn speed × time in the water); the next transit starts there, in that run. With no end station the ship stays at the start. The schedule data file reports the end condition that comes first in most runs and the median distance covered, so the page can say "toward L1" and the transit after it is consistent with the runs.
+*Alternative:* always put the ship at the end station. Rejected: a tow cut short 20 nm early would understate the next transit by hours.
 
 **6. Allowances do not change the basis.**
 They are fixed configuration, like the station radius, and small next to the tow. Marking them plan-based would remove intervals from every event after every tow, including tows estimated from history. The allowances are listed with each tow's estimate so they stay visible.
@@ -53,8 +57,8 @@ They are fixed configuration, like the station radius, and small next to the tow
 `build_activities` keeps the recover position (`end_lat`, `end_lon`) and resolves an end station within the radius. `build_visits` already skips non-blocking activities; it skips tows explicitly instead (a tow is now blocking). `transit_legs` drops any leg whose departure–arrival interval overlaps a tow and counts them. `DurationModel._add_activity` skips tows, so the 600-minute cap no longer misreports long tows as outliers. A new `TowSpeedModel` takes complete tows, applies the exclusion checks (positions present, ≥ 60 min, ≥ 2 nm, speed within the plausible range) and lists exclusions like `DurationModel.excluded`.
 *Alternative:* split legs that contain a tow into "before tow" and "after tow" legs using the track. Deferred: it needs arrival/departure detection around tow ends and recovers few samples.
 
-**8. Tow in progress: planned remainder, else distance remaining.**
-With `duration_min`: remaining = max(0, planned − elapsed) + recovery allowance. Without: remaining distance from the ship's live position to the end point ÷ drawn tow speed + recovery allowance. Elapsed counts from the logged deploy, which matches `duration_min` meaning time in the water. The current-state logic reports no current station during a tow, so the next visit's transit is measured from the tow's end, not the ship's position.
+**8. Tow in progress: the first end condition from now.**
+Remaining time in the water = min(remaining distance from the ship's live position to the end station ÷ drawn tow speed, `end_time` − now, `duration_min` − elapsed), floored at 0, then the recovery allowance. Elapsed counts from the logged deploy, which matches `duration_min` meaning time in the water. The end position is the end station if reached, otherwise the live position advanced along the line by the distance still to cover. The current-state logic reports no current station during a tow, so the next visit's transit is measured from the tow's end, not the ship's position.
 
 **9. Plausible tow speed range in `[thresholds]`.**
 `tow_speed_min_kn` (default 1.5) and `tow_speed_max_kn` (default 7) bound both history samples and the `check-plan` warning for planned tows, so one setting governs both.
@@ -62,9 +66,11 @@ With `duration_min`: remaining = max(0, planned − elapsed) + recovery allowanc
 ## Risks / Trade-offs
 
 - [Logged deploy/recover may not mean "in the water"/"on deck" on every cruise] → Allowances are per-instrument and easy to tune; the accuracy report (`aibol accuracy`) shows whether tow starts and ends are systematically early or late.
-- [Plan-based planned tows remove intervals after the first tow on tow-heavy cruises] → Leave `duration_min` empty for tows with a set end station to get history-based lengths; the README explains the trade-off.
+- [Planned limits remove intervals after the first tow on tow-heavy cruises] → Give only an end station for tows that run to a station, to get history-based lengths; the README explains the trade-off.
+- [An adaptive tow with an end time but no end station is assumed to end at its start, but really wanders] → The next transit may be off by the distance it drifted; once the tow is under way, the live position replaces the assumption.
+- [The reported end condition is a majority over runs, so a tow near the boundary may flip between "→ L1" and "toward L1" between refreshes] → The data file also gives the share of runs ending each way, so the page can show both when the split is close.
 - [Dropping legs that contain a tow shrinks the transit sample] → The count of dropped legs is reported; transit speed already falls back to the configured default below `min_samples`.
-- [Old lists with Stingray rows and no end station or duration lose their estimate] → `check-plan` and the page report it per row; adding `duration_min` fixes it.
+- [Old lists with Stingray rows and no end condition lose their estimate] → `check-plan` and the page report it per row; adding an end station, end time or `duration_min` fixes it.
 - [Blocking events logged during a tow (e.g. CTD casts between tow segments on EN649)] → They stay their own activities and duration samples; the tow's time in the water includes them, which only affects that tow's speed sample (it may be excluded as too slow).
 
 ## Migration Plan
@@ -72,7 +78,7 @@ With `duration_min`: remaining = max(0, planned − elapsed) + recovery allowanc
 - Archive `add-cruise-schedule-predictor` before archiving this change, so its capability specs exist when these deltas apply.
 - Ship the mapping-table change with the code: Sting Ray becomes `blocking: true`, `tow: true`, `deploy_min: 30`, `recover_min: 30`. A local `instruments` override file keeps working; it needs the same fields to get tow behaviour.
 - No history rebuild: tows and the tow-speed model are rebuilt from the cached event log on start.
-- Existing events lists load unchanged. For AR106, add end stations to the five Stingray rows and remove the `expected_start` anchors that only existed to hold time for tows.
+- Existing events lists load unchanged. For AR106, give the five Stingray rows their end stations and planned end times from the cruise plan's timeline, and remove the `expected_start` anchors that only existed to hold time for tows.
 - Rollback: revert the code and the mapping-table entry; the new columns in a list are then reported as unknown and ignored.
 
 ## Open Questions

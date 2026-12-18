@@ -21,18 +21,26 @@ A tow SHALL be left out of the tow speed distribution when it has no start or en
 - **THEN** it is left out and listed as missing an end position
 
 ### Requirement: Tow time in the water
-The system SHALL estimate a tow's time in the water as the row's `duration_min` when given, marked plan-based. Otherwise it SHALL be the start-to-end distance divided by a tow speed drawn from the tow speed distribution, marked history when that distribution has enough samples. A tow with neither SHALL have no estimate.
+The system SHALL estimate a tow's time in the water as the time to its first end condition: the start-to-end distance at a tow speed drawn from the tow speed distribution, `end_time` minus deployment (never below zero), and `duration_min`. Its basis SHALL be the weakest of the conditions given: history for distance (with enough samples), manual for an end time, plan-based for a planned length.
 
-#### Scenario: Planned tow length
-- **WHEN** a tow row has duration_min 540
-- **THEN** its time in the water is 540 minutes and is marked plan-based
-
-#### Scenario: Length from distance
-- **WHEN** a tow from L11 to L6 (about 35 nm) has no duration_min and the tow speed median is 4.4 kn
+#### Scenario: Ends at a station
+- **WHEN** a tow from L11 to L6 (about 35 nm) has no end time or planned length and the tow speed median is 4.4 kn
 - **THEN** its median time in the water is about 480 minutes and is marked history
 
-#### Scenario: Adaptive tow with no length
-- **WHEN** a tow has no end station and no duration_min
+#### Scenario: Time limit reached first
+- **WHEN** a tow from L8 toward L1 (about 63 nm) is deployed at 06:00 with end_time 20:00 and the tow speed median is 4.4 kn
+- **THEN** its median time in the water is 840 minutes, because at that speed the time limit comes before reaching L1, and it is marked manual
+
+#### Scenario: Station reached first
+- **WHEN** a tow from L11 to L6 (about 35 nm) has duration_min 600 and the tow speed median is 4.4 kn
+- **THEN** its median time in the water is about 480 minutes, because it reaches L6 before its planned length, and it is marked plan-based
+
+#### Scenario: Deployed after its end time
+- **WHEN** a tow with end_time 20:00 is predicted to deploy at 21:00
+- **THEN** its time in the water is 0 minutes and the output notes that deployment comes after the planned end time
+
+#### Scenario: No end condition
+- **WHEN** a tow has no end station, no end_time and no duration_min
 - **THEN** its time in the water has no estimate
 
 ### Requirement: Deployment and recovery allowances

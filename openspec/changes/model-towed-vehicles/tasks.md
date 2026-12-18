@@ -21,27 +21,29 @@
 
 ## 4. Events list
 
-- [ ] 4.1 Add `end_station`, `end_latitude`, `end_longitude` to the events-list columns (`plan/load.py`, `PlanRow`) resolved like `station`, with errors for an end station on a non-tow row and for an unknown end station without coordinates; verify tests for each scenario in the cruise-plan delta spec
-- [ ] 4.2 Make a tow row close its visit in `Plan.visits` and give each visit an end position; verify tests for "station work then tow" and "same station after a tow"
-- [ ] 4.3 Add the new columns to `plan/store.py` `COLUMNS` so drafts, publish and backups keep them; verify a store test round-trips a tow row's end station through save draft and publish
-- [ ] 4.4 Show tows in `check-plan` as start → end with distance, implied speed for a planned length, and warnings for an implausible speed or a tow with no estimate; verify a CLI test on a small list and that `uv run aibol check-plan AR106_events.csv` (with end stations added) prints the tow lines
-- [ ] 4.5 Document tow rows, `end_station` and the planned-length trade-off in the README's events-list section; verify the README example list passes `aibol check-plan`
+- [ ] 4.1 Add `end_station`, `end_latitude`, `end_longitude` to the events-list columns (`plan/load.py`, `PlanRow`) resolved like `station`, with errors for an end station on a non-tow row and for an unknown end station without coordinates; verify tests for the "Tow end station" scenarios in the cruise-plan delta spec
+- [ ] 4.2 Add `end_time` to the events-list columns, parsed like `expected_start`, with errors for an unreadable time and for an end time on a non-tow row; verify tests for the "Tow end time" scenarios (local time to UTC, non-tow row)
+- [ ] 4.3 Make a tow row close its visit in `Plan.visits` and give each visit an end position; verify tests for "station work then tow" and "same station after a tow"
+- [ ] 4.4 Add the new columns to `plan/store.py` `COLUMNS` so drafts, publish and backups keep them (with `end_time` written in the display time zone like `expected_start`); verify a store test round-trips a tow row's end station and end time through save draft and publish
+- [ ] 4.5 Show tows in `check-plan` as start → end with distance and end conditions ("ends at L1 or 20:00, whichever first"), implied speed when a length and an end station are both given, and warnings for an implausible speed or a tow with no end condition; verify a CLI test on a small list and that `uv run aibol check-plan AR106_events.csv` (with end stations and end times added) prints the tow lines
+- [ ] 4.6 Document tow rows, `end_station`, `end_time`, "whichever comes first" and the planned-limit trade-off in the README's events-list section; verify the README example list passes `aibol check-plan`
 
 ## 5. Prediction
 
-- [ ] 5.1 Simulate tows in `predict/simulate.py`: deployment allowance, time in the water (`duration_min` plan-based, else distance ÷ drawn tow speed), recovery allowance, no overhead after a tow, no approach for a tow-only visit, ship position set to the tow's end; verify tests for each scenario in the schedule-prediction delta spec (station after a tow, transit from the end station, next station is the end station, tow-only visit)
-- [ ] 5.2 Predict a tow in progress (planned remainder, else remaining distance from the live position at drawn tow speed, never below zero, plus recovery); verify tests for a tow 300 and 500 minutes into a 480-minute plan
-- [ ] 5.3 Include tows in `predict/backtest.py` (end station from the logged recover) and check `aibol accuracy` handles tow rows; verify `uv run aibol backtest en727` runs and its report lists tow events
-- [ ] 5.4 Write tow fields (start station, end station or position, deployment and recovery times, allowances) to `schedule.json` in `predict/schedule.py`; verify a test on the data file entry for a tow
+- [ ] 5.1 Simulate tows in `predict/simulate.py`: deployment allowance, time in the water as the first of distance ÷ drawn tow speed, `end_time` − deployment (floored at 0, with a note) and `duration_min`, basis the weakest of the conditions given, recovery allowance, no overhead after a tow, no approach for a tow-only visit; verify tests for the "Tow time in the water" and "Tows take ship time" scenarios (ends at a station, time limit first, station first, deployed after its end time, tow-only visit)
+- [ ] 5.2 Set the ship's position after a tow per run: the end station when reached, otherwise the point along the great-circle line at the distance covered, the start station when there is no end station; verify tests for "Ship position after a tow" (transit from the end station, tow stopped short of its end station, next station is the end station)
+- [ ] 5.3 Predict a tow in progress as the first of remaining distance from the live position at drawn tow speed, `end_time` − now and `duration_min` − elapsed, never below zero, plus recovery, with the end position advanced along the line; verify tests for a tow 300 and 500 minutes into a 480-minute plan and for an end time that comes before reaching the end station
+- [ ] 5.4 Include tows in `predict/backtest.py` (end station from the logged recover) and check `aibol accuracy` handles tow rows; verify `uv run aibol backtest en727` runs and its report lists tow events
+- [ ] 5.5 Write tow fields to `schedule.json` in `predict/schedule.py`: start station, end station or position, planned end time and length, the end condition reached first in most runs and the share of runs for each, median end position, deployment and recovery times, allowances; verify tests on the data file entries for a tow reaching its station and one stopping on time
 
 ## 6. Website
 
-- [ ] 6.1 Show tows as "activity start → end" with deployment and recovery times in the full schedule and large-print views, and a tow in progress as under way; verify in a browser with a schedule containing an upcoming tow and a tow in progress
-- [ ] 6.2 Add an end-station field (station suggestions, optional end coordinates) to the edit view, offered only for tow rows; verify in a browser that setting L4.5 on a Stingray row saves `end_station` in the draft, and that a CTD row has no such field
+- [ ] 6.1 Show tows as "activity start → end", or "activity start toward end" when predicted to stop on time, with deployment and recovery times in the full schedule and large-print views, and a tow in progress as under way; verify in a browser with a schedule containing a tow reaching its station, a tow stopping on time and a tow in progress
+- [ ] 6.2 Add end-station (station suggestions, optional end coordinates) and end-time (display time zone) fields to the edit view, offered only for tow rows; verify in a browser that setting L4.5 and 21:00 on a Stingray row saves `end_station` and `end_time` in the draft, and that a CTD row has neither field
 
 ## 7. Integration
 
-- [ ] 7.1 Run the AR106 events list with end stations and without the tow-holding `expected_start` values through `aibol run --once`; verify tow deployment/recovery times and the arrival after each tow are consistent with the cruise plan's timeline (page 20) to within a few hours, and note any large differences
+- [ ] 7.1 Run the AR106 events list with end stations and end times from the plan's timeline, and without the tow-holding `expected_start` values, through `aibol run --once`; verify tow deployment/recovery times, the reported end condition of each tow, and the arrival after each tow are consistent with the cruise plan's timeline (page 20) to within a few hours, and note any large differences
 - [ ] 7.2 Run `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run pytest -m "not network"`; verify all pass
 
 ## Workflow follow-up

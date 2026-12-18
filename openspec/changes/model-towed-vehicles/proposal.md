@@ -7,12 +7,12 @@ On NES-LTER cruises a Stingray tow is the ship's only work for its duration (oft
 ## What Changes
 
 - Activities in the mapping table can be marked as **tows**: they block the ship, move it from a start station to an end station, and carry handling allowances for deployment before the tow and recovery after it (`tow: true`, `deploy_min`, `recover_min`). Sting Ray becomes a tow (it is non-blocking today).
-- The events list gains optional `end_station`, `end_latitude` and `end_longitude` columns, used by tow rows. A tow with no end station ends where it started (an adaptive tow or a vertical profile).
-- Prediction budgets each tow as deployment allowance + time in the water + recovery allowance, and continues from the tow's end station. Time in the water is the row's `duration_min` when given, otherwise the start-to-end distance divided by a tow speed drawn from past tows.
-- A tow in progress (deploy logged, no recover yet) is predicted to end at its planned length or, without one, when the ship covers the rest of the distance at tow speed, plus the recovery allowance.
+- Tows are planned to end at a station, at a clock time, or after a planned length. The events list gains optional `end_station` (with `end_latitude`/`end_longitude` for unlisted points) and `end_time` columns for tow rows; `duration_min` gives a planned length. When a row gives more than one, the tow ends at whichever comes first. A tow with no end station runs from its start station and ends there (an adaptive tow or a vertical profile).
+- Prediction budgets each tow as deployment allowance + time in the water + recovery allowance. Reaching the end station takes the start-to-end distance at a tow speed drawn from past tows. A tow that ends on time stops part-way along the line toward its end station, and the next transit starts from there.
+- A tow in progress (deploy logged, no recover yet) is predicted to end at whichever of its end conditions comes first from now, plus the recovery allowance.
 - History: a tow-speed distribution is built from past tows' deploy and recover positions and times, with excluded tows listed. Station-to-station transit legs that contain a tow are no longer used as transit samples, and tows are not used as ordinary activity-duration samples.
 - `check-plan`, the schedule data file, the schedule pages and the edit view show tows as start → end, with their deploy and recovery times.
-- Behaviour change for existing lists: Stingray rows now take ship time. A Stingray row with neither an end station nor `duration_min` has no estimate and is reported. The file format stays compatible (the new columns are optional).
+- Behaviour change for existing lists: Stingray rows now take ship time. A Stingray row with no end condition (no end station, `end_time` or `duration_min`) has no estimate and is reported. The file format stays compatible (the new columns are optional).
 
 ## Capabilities
 
@@ -21,11 +21,11 @@ On NES-LTER cruises a Stingray tow is the ship's only work for its duration (oft
 
 ### Modified Capabilities
 These capabilities are defined by the in-progress change `add-cruise-schedule-predictor`, which has not been archived yet, so `openspec/specs/` is empty. The deltas here add requirements to the same capability paths.
-- `cruise-plan`: tow rows with an end station; tows end a station visit; validation and reporting of tow rows.
+- `cruise-plan`: tow rows with an end station, an end time and a planned length; tows end a station visit; validation and reporting of tow rows.
 - `event-log`: tows reconstructed from deploy/recover with start and end positions; current status shows a tow in progress.
 - `duration-model`: tow-speed distribution; transit legs exclude tows; tows excluded from activity-duration samples; deployment and recovery allowances.
-- `schedule-prediction`: tows budgeted as blocking work that moves the ship; tow in progress.
-- `schedule-website`: tows shown as start → end with deploy and recovery times; end station editable in the edit view.
+- `schedule-prediction`: tows budgeted as blocking work that moves the ship; whichever end condition comes first; end position part-way along the tow line; tow in progress.
+- `schedule-website`: tows shown as start → end (or "toward" the end station when they stop on time) with deploy and recovery times; end station and end time editable in the edit view.
 
 ## Impact
 
