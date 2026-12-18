@@ -35,6 +35,7 @@ class PlanRow:
     end_time: datetime | None = None  # tows: planned stop time (UTC)
     deploy_min: float = 0.0  # tows: handling before and after the time in the water
     recover_min: float = 0.0
+    cruise: Literal["start", "end"] | None = None  # Depart / Arrive: expected_start is planned
 
     @property
     def end_conditions(self) -> bool:
@@ -80,14 +81,27 @@ class Plan:
 
         A tow ends its visit: it joins the visit before it when it starts at that
         station, and the next row starts a new visit even at the same station.
+        Depart and Arrive rows are not visits.
         """
         out: list[PlanVisit] = []
         for r in self.rows:
+            if r.cruise:
+                continue
             if out and out[-1].station == r.station and out[-1].tow is None:
                 out[-1].rows.append(r)
             else:
                 out.append(PlanVisit(r.station, r.lat, r.lon, [r]))
         return out
+
+    @property
+    def depart(self) -> PlanRow | None:
+        """The Depart row (cruise start), if any; it is always the first row."""
+        return next((r for r in self.rows if r.cruise == "start"), None)
+
+    @property
+    def arrive(self) -> PlanRow | None:
+        """The Arrive row (cruise end), if any; it is always the last row."""
+        return next((r for r in self.rows if r.cruise == "end"), None)
 
     def pending(self) -> list[PlanRow]:
         return [r for r in self.rows if r.state in ("pending", "in_progress")]

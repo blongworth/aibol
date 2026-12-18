@@ -40,7 +40,7 @@ from aibol.model.tows import TowSpeedModel
 from aibol.model.transit import TransitModel
 from aibol.plan.models import Plan, PlanRow
 
-Kind = Literal["arrive", "activity", "depart"]
+Kind = Literal["arrive", "activity", "depart", "cruise-start", "cruise-end"]
 EndCondition = Literal["station", "time", "length", "none"]
 RANK = {"history": 3, "manual": 2, "plan-based": 1, "no-estimate": 0}
 BY_RANK = {v: k for k, v in RANK.items()}
@@ -188,11 +188,29 @@ def simulate(
         rows = [r for r in v.rows if r.state in ("pending", "in_progress")]
         if rows:
             visits.append((v.station, v.lat, v.lon, rows))
-    if not visits:
+    dep = plan.depart if plan.depart is not None and plan.depart.state == "pending" else None
+    arr = plan.arrive if plan.arrive is not None and plan.arrive.state == "pending" else None
+    if not visits and arr is None:
         return []
 
-    # Build the event skeleton once (bases do not depend on the draws).
+    # Before sailing: start at the planned departure (never before now), from the port.
     events: list[PredEvent] = []
+    t0, lat0, lon0 = 0.0, start.ship_lat, start.ship_lon
+    in_port = False
+    if dep is not None:
+        in_port = lat0 is None or distance_nm(lat0, lon0, dep.lat, dep.lon) <= radius_nm
+        if in_port:
+            lat0, lon0 = dep.lat, dep.lon
+        cs = PredEvent("cruise-start", "cruise-start", dep.station, None, dep)
+        if dep.expected_start is not None:
+            u = (dep.expected_start - start.now).total_seconds() / 60
+            t0 = max(0.0, u)
+            if u < 0 and in_port:
+                cs.notes.append("departure is later than planned")
+        cs.starts, cs.ends = [t0] * n_runs, [t0] * n_runs
+        events.append(cs)
+
+    # Build the event skeleton once (bases do not depend on the draws).
     running: Basis = "history"
     plan_steps = []  # per visit: (lat, lon, arrive event or None, [(row, event, estimate)], depart)
     approach = durations.approach()
@@ -203,7 +221,7 @@ def simulate(
         tow_only = len(rows) == 1 and rows[0].tow
         arrive = None
         if not here_now:
-            if i == 0 and (start.ship_lat is None or start.ship_lon is None):
+            if i == 0 and (lat0 is None or lon0 is None):
                 tb: Basis = "no-estimate"
             else:
                 tb = "history" if transit.has_history else "plan-based"
@@ -246,10 +264,18 @@ def simulate(
         events.append(depart)
         plan_steps.append((lat, lon, arrive, steps, depart))
 
+    cruise_end = None
+    if arr is not None:
+        no_position = not plan_steps and (lat0 is None or lon0 is None)
+        tb = "no-estimate" if no_position else ("history" if transit.has_history else "plan-based")
+        cruise_end = PredEvent("cruise-end", "cruise-end", arr.station, None, arr)
+        cruise_end.start_basis = cruise_end.end_basis = weakest(running, tb)
+
     rng = random.Random(seed)
+    rng_end = random.Random(seed + 1)  # own draws: an Arrive row leaves the rest unchanged
     for _ in range(n_runs):
-        t = 0.0
-        lat, lon = start.ship_lat, start.ship_lon
+        t = t0
+        lat, lon = lat0, lon0
         on_circle = False  # the ship is at a station's circle (left a visit there)
         for i, (slat, slon, arrive, steps, depart) in enumerate(plan_steps):
             if arrive is not None:
@@ -258,7 +284,7 @@ def simulate(
                 else:
                     gap = 2 * radius_nm if on_circle else radius_nm
                     d = max(0.0, distance_nm(lat, lon, slat, slon) - gap)
-                    draw = transit.leg(rng, d, start.sog_kn, active=(i == 0))
+                    draw = transit.leg(rng, d, start.sog_kn, active=(i == 0 and not in_port))
                     leg_min = draw.minutes
                     if draw.note and draw.note not in arrive.notes:
                         arrive.notes.append(draw.note)
@@ -298,11 +324,25 @@ def simulate(
             depart.starts.append(t)
             depart.ends.append(t)
             lat, lon, on_circle = end_lat, end_lon, end_on_circle
+        if cruise_end is not None:
+            # Back to port: one more transit, ending at the port's circle.
+            if lat is not None and lon is not None:
+                gap = 2 * radius_nm if on_circle else radius_nm
+                d = max(0.0, distance_nm(lat, lon, arr.lat, arr.lon) - gap)
+                active = not plan_steps and not in_port
+                draw = transit.leg(rng_end, d, start.sog_kn, active=active)
+                t += draw.minutes
+                if draw.note and draw.note not in cruise_end.notes:
+                    cruise_end.notes.append(draw.note)
+            cruise_end.starts.append(t)
+            cruise_end.ends.append(t)
     for ev in events:
         if ev.tow is not None and ev.tow.late > n_runs / 2:
             ev.notes.append(
                 "deployment is predicted after the planned end time: 0 min in the water"
             )
+    if cruise_end is not None:
+        events.append(cruise_end)
     _mark_manual(events, start.now)
     return events
 

@@ -325,3 +325,104 @@ def test_same_station_after_a_tow(tmp_path):
         ("L8", ["Sting Ray"]),
         ("L8", ["CTD"]),
     ]
+
+
+# --- cruise start and end ----------------------------------------------------
+
+WHOI = "41.5236,-70.6711"
+
+
+def cruise_list(rows, dep="2027-01-03 08:00", arr="2027-01-10 12:00"):
+    return (
+        "station,event,latitude,longitude,expected_start\n"
+        f"WHOI,Depart,{WHOI},{dep}\n"
+        + "".join(f"{r},,,\n" for r in rows)
+        + f"WHOI,Arrive,{WHOI},{arr}\n"
+    )
+
+
+def test_cruise_rows_are_not_visits(tmp_path):
+    plan = load(write(tmp_path, cruise_list(["L1,CTD", "L1,Bongo"])))
+    assert [v.station for v in plan.visits] == ["L1"]
+    assert plan.depart.cruise == "start" and plan.depart.row == 1
+    assert plan.arrive.cruise == "end" and plan.arrive.row == 4
+    assert plan.depart.expected_start == datetime(2027, 1, 3, 8, tzinfo=UTC)
+    assert not plan.warnings
+
+
+def test_list_without_cruise_rows(tmp_path):
+    plan = load(write(tmp_path, "station,event\nL1,CTD\n"))
+    assert plan.depart is None and plan.arrive is None
+
+
+def test_arrive_in_the_middle(tmp_path):
+    text = f"station,event,latitude,longitude\nWHOI,Arrive,{WHOI}\nL1,CTD,,\n"
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, text))
+    assert any("row 1" in x and "must be the last row" in x for x in e.value.errors)
+
+
+def test_two_depart_rows(tmp_path):
+    text = f"station,event,latitude,longitude\nWHOI,Depart,{WHOI}\nWHOI,Depart,{WHOI}\nL1,CTD,,\n"
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, text))
+    assert any("only one Depart row" in x for x in e.value.errors)
+
+
+def test_arrival_before_departure(tmp_path):
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, cruise_list(["L1,CTD"], arr="2027-01-02 12:00")))
+    assert any(
+        "planned arrival 2027-01-02 12:00Z is not after the planned departure 2027-01-03 08:00Z"
+        in x
+        for x in e.value.errors
+    )
+
+
+def test_arrive_without_planned_time(tmp_path):
+    plan = load(write(tmp_path, cruise_list(["L1,CTD"], arr="")))
+    assert plan.arrive is not None
+    assert any("so the cruise has no planned end" in w for w in plan.warnings)
+
+
+def test_duration_on_cruise_row(tmp_path):
+    text = "station,event,latitude,longitude,duration_min\nWHOI,Depart,41.5,-70.6,30\nL1,CTD,,,\n"
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, text))
+    assert any("duration_min cannot be set on a 'Depart' row" in x for x in e.value.errors)
+
+
+def test_unknown_port_without_coordinates(tmp_path):
+    with pytest.raises(PlanError) as e:
+        load(write(tmp_path, "station,event\nWHOI,Depart\nL1,CTD\n"))
+    assert any("'WHOI' is not in the station list" in x for x in e.value.errors)
+
+
+def _track(points):
+    from aibol.events.track import Fix, Track
+
+    return Track([Fix(T0 + timedelta(minutes=m), lat, lon) for m, lat, lon in points])
+
+
+def test_ship_leaves_the_dock(tmp_path):
+    plan = load(write(tmp_path, cruise_list(["L1,CTD"])))
+    track = _track([(m, 41.5236, -70.6711) for m in range(0, 45, 5)] + [(45, 41.45, -70.65)])
+    apply_status(plan, process_cruise([], NORM, ST), 1.0, track)
+    assert plan.depart.state == "done"
+    assert plan.depart.actual_start == T0 + timedelta(minutes=45)
+    assert plan.arrive.state == "pending"
+
+
+def test_departure_before_the_track_window(tmp_path):
+    plan = load(write(tmp_path, cruise_list(["L1,CTD"])))
+    track = _track([(m, 41.19, -70.88) for m in range(0, 30, 5)])
+    log = process_cruise([ev(0, "CTD911", "deploy", "L1")], NORM, ST)
+    apply_status(plan, log, 1.0, track)
+    assert plan.depart.state == "done" and plan.depart.actual_start is None
+
+
+def test_still_in_port(tmp_path):
+    plan = load(write(tmp_path, cruise_list(["L1,CTD"])))
+    track = _track([(m, 41.5236, -70.6711) for m in range(0, 30, 5)])
+    apply_status(plan, process_cruise([], NORM, ST), 1.0, track)
+    assert plan.depart.state == "pending"

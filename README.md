@@ -35,7 +35,7 @@ plan to do them. Consecutive rows at the same station are one station visit.
 | `latitude`, `longitude` | only for stations not in the NES-LTER station list | Decimal degrees. For known stations they override the station list position (a large difference is reported). |
 | `duration_min` | no | Planned duration in minutes, used when there is not enough history for this activity. |
 | `status` | no | `done` or `skip`. Rows are also marked done automatically when the event log shows them. |
-| `expected_start` | no | Your own estimate of when the activity will start, e.g. `2026-11-20 22:00` (display time zone) or `2026-11-21T03:00Z`. See "Expected start times" below. |
+| `expected_start` | no | On a Depart or Arrive row: the planned departure or arrival (see "Cruise start and end"). Otherwise your own estimate of when the activity will start, e.g. `2026-11-20 22:00` (display time zone) or `2026-11-21T03:00Z`. See "Expected start times" below. |
 | `end_station` | tows only | Where the tow line ends (and which way it runs). A station name, or any name with `end_latitude`/`end_longitude`. Empty: the tow ends where it started. See "Tows" below. |
 | `end_latitude`, `end_longitude` | tows only, for an end point not in the station list | Decimal degrees. |
 | `end_time` | tows only | When the tow is planned to stop, written like `expected_start`. |
@@ -84,6 +84,35 @@ examples/events.csv: 12 rows in 6 station visits; statuses from the status colum
 
 When an event log source is configured, `check-plan` also reads it and shows
 which rows it has already marked done or in progress.
+
+### Cruise start and end
+
+Put a `Depart` row first and an `Arrive` row last, at the port, to show when the
+cruise starts and when the ship is predicted to be back:
+
+```csv
+station,event,latitude,longitude,expected_start
+WHOI,Depart,41.5236,-70.6711,2027-01-03 08:00
+L1,CTD,,,
+L2,CTD,,,
+WHOI,Arrive,41.5236,-70.6711,2027-01-10 12:00
+```
+
+- On these two rows `expected_start` is the **planned** departure and arrival. It
+  is used as given, not blended with the model like an expected start on an activity.
+- Give the port's `latitude` and `longitude` unless it is in the station list.
+- Only one of each; `Depart` must be the first row and `Arrive` the last, and the
+  arrival must be after the departure. They take no `duration_min` or tow columns.
+  `Departure`/`Sail` and `Arrival`/`Return` are accepted too.
+- Until the ship sails, the schedule starts at the planned departure (or now, if
+  that has passed), with the first transit from the port.
+- `Depart` is marked done when the ship track shows the ship leaving the port
+  (that is the departure time), or once the event log has any activity.
+- The predicted cruise end is the end of the last event plus the transit back to
+  the port, with a P10–P90 range like other events, and is flagged late when it is
+  after the planned arrival. `Arrive` is never marked done automatically.
+
+Lists without these rows work as before, with no cruise start or end shown.
 
 ### Tows
 

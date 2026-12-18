@@ -23,6 +23,7 @@ class ActivityRule:
     tow: bool = False  # blocks the ship and moves it from a start to an end position
     deploy_min: float = 0.0  # handling before a tow goes in the water
     recover_min: float = 0.0  # handling after it comes out
+    cruise: Literal["start", "end"] | None = None  # events-list Depart/Arrive rows
 
 
 @dataclass(frozen=True)
@@ -69,12 +70,18 @@ def _rule(name: str, a: dict) -> ActivityRule:
         if v < 0:
             raise ValueError(f"mapping table: {name} {k} must not be negative (got {v:g})")
         allowances[k] = v
+    cruise = a.get("cruise")
+    if cruise not in (None, "start", "end"):
+        raise ValueError(f"mapping table: {name} cruise must be start or end (got {cruise!r})")
+    if cruise and tow:
+        raise ValueError(f"mapping table: {name} cannot be both a tow and a cruise {cruise}")
     return ActivityRule(
         name=name,
         pairing=a["pairing"],
         blocking=blocking,
         infer_end=bool(a.get("infer_end", False)),
         tow=tow,
+        cruise=cruise,
         **allowances,
     )
 

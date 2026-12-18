@@ -106,6 +106,8 @@ function esc(s) {
 function eventName(e, short = false) {
   if (e.kind === "arrive") return "Arrive";
   if (e.kind === "depart") return "Depart";
+  if (e.kind === "cruise-start") return "Depart (cruise start)";
+  if (e.kind === "cruise-end") return "Arrive (cruise end)";
   const name = (short && SHORT_NAMES[e.activity]) || e.activity || "";
   return e.tow ? `${name} ${towLine(e.tow)}` : name;
 }
@@ -127,6 +129,43 @@ function towTimes(e) {
     ` (deploy ${t.deploy_min} min, recover ${t.recover_min} min)` + (why ? `; ${why}` : "");
 }
 
+// Cruise start and end (Depart and Arrive rows in the events list); days apart, so dated.
+function dated(t) {
+  if (!t) return "";
+  t = roundT(t);
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: tz(), weekday: "short", day: "numeric", month: "short" }).format(t);
+  return `${day} ${hm(t, tz())}`;
+}
+
+function cruiseStartText(s) {
+  const planned = s.planned ? `planned ${dated(d(s.planned))}` : "no planned time";
+  const left = s.actual ? ` · left ${dated(d(s.actual))}` : s.departed ? " · departed" : "";
+  return `${s.station}, ${planned}${left}`;
+}
+
+function lateText(e) {
+  if (e.late_min == null) return "";
+  const h = Math.abs(e.late_min) / 60;
+  const amount = h >= 1 ? `${h.toFixed(1)} h` : `${Math.round(Math.abs(e.late_min))} min`;
+  return e.late ? `${amount} late` : e.late_min < 0 ? `${amount} early` : "on time";
+}
+
+// {text, late} for the cruise end: "~Sun 10 Jan 14:30 · planned 12:00 · 2.5 h late".
+function cruiseEndText(e, withRange = true) {
+  if (e.state === "done" || e.state === "skip") return { text: `${e.station}, arrived`, late: false };
+  const parts = [];
+  if (e.start) {
+    let pred = `~${dated(d(e.start))}`;
+    if (withRange && e.start_p10) pred += ` (${dated(d(e.start_p10))} – ${dated(d(e.start_p90))})`;
+    else if (e.label) pred += ` (${e.label})`;
+    parts.push(pred);
+  }
+  if (e.planned) parts.push(`planned ${dated(d(e.planned))}`);
+  const late = e.start && e.planned ? lateText(e) : "";
+  if (late) parts.push(late);
+  return { text: parts.join(" · ") || "no prediction", late: !!e.late };
+}
+
 // Shorter names for the large-print view, where space is tight.
 const SHORT_NAMES = { "Isaacs-Kidd Midwater Trawl": "IKMT" };
 
@@ -138,6 +177,7 @@ function upcomingVisits() {
   let cur = null;
   for (const e of data.events) {
     if (e.state !== "pending" && e.state !== "in_progress") continue;
+    if (e.kind === "cruise-start" || e.kind === "cruise-end") continue;
     if (!cur || e.kind === "arrive" || e.station !== cur.station || cur.depart) {
       cur = { station: e.station, arrive: null, activities: [], depart: null };
       visits.push(cur);
@@ -184,7 +224,9 @@ function renderDisplay() {
 
   const cur = data.current || {};
   const ship = data.ship || {};
-  if (cur.station && cur.activity) status.textContent = `At ${cur.station} · ${cur.activity} since ${local(d(cur.activity_since))}`;
+  const ct = data.cruise_times || {};
+  if (ct.start && !ct.start.departed && ct.start.planned) status.textContent = `Departs ${ct.start.station} ${dated(d(ct.start.planned))}`;
+  else if (cur.station && cur.activity) status.textContent = `At ${cur.station} · ${cur.activity} since ${local(d(cur.activity_since))}`;
   else if (cur.activity) status.textContent = `${cur.activity} under way since ${local(d(cur.activity_since))}`;
   else if (cur.station) status.textContent = `On station ${cur.station}`;
   else if (ship.sog_smoothed_kn != null) status.textContent = `In transit · ${ship.sog_smoothed_kn.toFixed(1)} kn`;
@@ -238,7 +280,15 @@ function renderDisplay() {
   }
   sizeDisplay(n);
   const edited = lastEdit();
-  foot.textContent = `Updated ${local(d(data.generated_at), true, true)}${edited ? ` · list edited ${edited}` : ""} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n} station${n === 1 ? "" : "s"}`;
+  foot.innerHTML = "";
+  if (ct.end) {
+    const end = cruiseEndText(ct.end, false);
+    const span = document.createElement("span");
+    span.className = end.late ? "d-cruise late" : "d-cruise";
+    span.textContent = `Cruise ends ${end.text}`;
+    foot.append(span, " · ");
+  }
+  foot.append(`Updated ${local(d(data.generated_at), true, true)}${edited ? ` · list edited ${edited}` : ""} · times ${tz() || "local"}, ranges are P10–P90 · showing next ${n} station${n === 1 ? "" : "s"}`);
 }
 
 // Font sizes follow the row height so N rows always fit the screen.
@@ -277,6 +327,8 @@ function renderSchedule() {
     ["Activity", cur.activity ? `${cur.activity} since ${local(d(cur.activity_since))}` : "none"],
     ["Position", pos],
     ["Speed", ship.sog_smoothed_kn != null ? `${ship.sog_smoothed_kn.toFixed(1)} kn (30 min mean)` : "unknown"],
+    ...(data.cruise_times && data.cruise_times.start ? [["Cruise start", cruiseStartText(data.cruise_times.start)]] : []),
+    ...(data.cruise_times && data.cruise_times.end ? [["Cruise end", cruiseEndText(data.cruise_times.end)]] : []),
     ["Schedule made", `${local(d(data.generated_at), true, true)} (${utc(d(data.generated_at), true)})`],
     ["Events list edited", lastEdit() || "unknown"],
   ];
@@ -285,7 +337,13 @@ function renderSchedule() {
     const since = editing.draft ? `, unpublished changes since ${local(d(editing.draft.since), true, true)}` : "";
     fields.push(["Being edited", `${editing.lock ? `${who} now` : `by ${who}, not open`}${since}`]);
   }
-  document.getElementById("s-ship").innerHTML = fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  document.getElementById("s-ship").innerHTML = fields
+    .map(([k, v]) => {
+      const late = typeof v === "object" && v.late;
+      const text = typeof v === "object" ? v.text : v;
+      return `<dt>${esc(k)}</dt><dd${late ? ' class="late"' : ""}>${esc(text)}</dd>`;
+    })
+    .join("");
 
   const names = { ship: "Ship position", elog: "Event log", plan: "Events list", history: "Past cruises" };
   document.getElementById("s-sources").innerHTML = Object.entries(data.sources)
@@ -300,7 +358,9 @@ function renderSchedule() {
     .map((e) => {
       const cls = [e.state === "in_progress" ? "now" : e.state];
       // The station is named once, on the first row of each visit (usually the arrival).
-      const newVisit = e.kind === "arrive" || e.station !== prevStation;
+      const newVisit = e.kind === "arrive" || e.kind.startsWith("cruise") || e.station !== prevStation;
+      const ce = e.kind === "cruise-end" && data.cruise_times && data.cruise_times.end;
+      if (ce && ce.late) cls.push("late");
       if (newVisit) cls.push("visit-start");
       prevStation = e.station;
       const manual = e.label === "manual" && e.manual_weight > 0 ? `manual ${Math.round(e.manual_weight * 100)}%` : null;
@@ -314,7 +374,7 @@ function renderSchedule() {
         <td>${esc(utc(d(e.start)))}</td>
         <td>${e.kind === "activity" ? esc(utc(d(e.end))) : ""}</td>
         <td>${esc(est)}</td>
-        <td>${esc([towTimes(e), e.notes].filter(Boolean).join("; "))}</td>
+        <td>${esc([towTimes(e), ce && ce.planned ? `planned ${dated(d(ce.planned))}, ${lateText(ce)}` : "", e.notes].filter(Boolean).join("; "))}</td>
       </tr>`;
     })
     .join("");

@@ -78,6 +78,12 @@ class EditApi:
                 for k, a in self.store.normalizer.names.items()
                 if self.store.normalizer.rules[a].tow
             ),
+            # Every Depart/Arrive event name: "start" or "end"; expected_start is planned.
+            "cruise_events": {
+                k: self.store.normalizer.rules[a].cruise
+                for k, a in self.store.normalizer.names.items()
+                if self.store.normalizer.rules[a].cruise
+            },
             "published": pub,
             "draft": draft,
             "lock": self.lock.info(),

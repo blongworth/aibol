@@ -70,3 +70,22 @@ def test_cruise_dir_needs_settings(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         main(["-C", str(tmp_path / "nope"), "check-plan"])
     assert "no such cruise folder" in capsys.readouterr().err
+
+
+CRUISE = (
+    "station,event,latitude,longitude,expected_start\n"
+    "WHOI,Depart,41.5236,-70.6711,2027-01-03 08:00\n"
+    "L1,CTD,,,\n"
+    "WHOI,Arrive,41.5236,-70.6711,2027-01-10 12:00\n"
+)
+
+
+def test_cruise_start_and_end(tmp_path, capsys):
+    out = check(tmp_path, capsys, CRUISE)
+    assert "3 rows in 1 station visits" in out
+    assert "cruise start: depart from WHOI, planned 2027-01-03 08:00 (America/New_York)" in out
+    assert "cruise end: arrive at WHOI, planned 2027-01-10 12:00 (America/New_York)" in out
+
+
+def test_no_cruise_lines_without_cruise_rows(tmp_path, capsys):
+    assert "cruise start" not in check(tmp_path, capsys, "station,event\nL1,CTD\n")

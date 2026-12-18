@@ -58,6 +58,24 @@ function edIsTow(row) {
   return Boolean(ed && ed.tow_events && ed.tow_events.includes(name));
 }
 
+// A Depart or Arrive row: "start" or "end" (its expected_start is the planned time), else null.
+function edCruise(row) {
+  const name = String(row.event || "").trim().replace(/\s+/g, " ").toLowerCase();
+  return (ed && ed.cruise_events && ed.cruise_events[name]) || null;
+}
+
+// A row's cell for one field; Depart/Arrive rows have no planned length, and their time is planned.
+function edCell(row, k, a, dis) {
+  const cruise = edCruise(row);
+  if (cruise && k === "duration_min") return `<td></td>`;
+  if (cruise && k === "expected_start") {
+    const what = cruise === "start" ? "Planned departure" : "Planned arrival";
+    const input = edInput(k, `${a} title="${what}" aria-label="${what}"`, row[k] ?? "", dis);
+    return `<td>${input}<div class="ed-planned">${what.toLowerCase()}</div></td>`;
+  }
+  return `<td>${edInput(k, a, row[k] ?? "", dis)}</td>`;
+}
+
 function edTowCell(row, dis) {
   if (!edIsTow(row)) return `<td class="ed-tow"></td>`;
   const [st, until, lat, lon] = ED_TOW_FIELDS.map(([k, , a]) => edInput(k, a, row[k] ?? "", dis));
@@ -281,7 +299,8 @@ function edVisits(rows) {
   rows.forEach((r, i) => {
     const key = String(r.station || "").trim().toLowerCase();
     const last = out[out.length - 1];
-    if (last && last.key === key && !edIsTow(rows[last.end - 1])) last.end = i + 1;
+    const prev = last && rows[last.end - 1];
+    if (last && last.key === key && !edIsTow(prev) && !edCruise(prev) && !edCruise(r)) last.end = i + 1;
     else out.push({ key, station: String(r.station || "").trim(), start: i, end: i + 1 });
   });
   return out;
@@ -425,7 +444,7 @@ function renderEdit(full = false) {
       if (locked) cls.push("ed-locked");
       if (bad.has(i + 1)) cls.push("ed-bad");
       if (!row.id && !row.row) cls.push("ed-new");
-      const cells = ED_FIELDS.map(([k, , a]) => `<td>${edInput(k, a, row[k] ?? "", dis)}</td>`);
+      const cells = ED_FIELDS.map(([k, , a]) => edCell(row, k, a, dis));
       cells.splice(5, 0, `<td class="ed-pred"></td>`);
       cells.push(edTowCell(row, dis));
       const grip = editable && !locked
@@ -757,6 +776,10 @@ function setupEdit() {
     }
     if (k === "event" && !edIsTow(row) && ED_TOW_FIELDS.some(([f]) => row[f])) {
       for (const [f] of ED_TOW_FIELDS) row[f] = ""; // end fields apply only to tows
+      edQueueSave(0);
+    }
+    if (k === "event" && edCruise(row) && row.duration_min) {
+      row.duration_min = ""; // Depart/Arrive take no planned length
       edQueueSave(0);
     }
     if (k === "station" || k === "event") renderEdit(true); // regroup; tow fields come and go
