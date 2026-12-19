@@ -21,9 +21,9 @@ from aibol.events.track import Track
 from aibol.events.visits import CruiseLog, current_status, process_cruise, transit_legs
 from aibol.geo import distance_nm
 from aibol.model.durations import DurationModel
+from aibol.model.recency import cruise_starts, recency_weights
 from aibol.model.tows import TowSpeedModel
 from aibol.model.transit import TransitModel
-from aibol.model.vessel import vessel_of
 from aibol.plan.load import apply_status
 from aibol.plan.models import Plan, PlanRow
 from aibol.predict.record import _summarize
@@ -119,14 +119,13 @@ def backtest_cruise(
 ) -> list[Outcome]:
     th = cfg.thresholds
     r = th.station_radius_nm
-    vessel = vessel_of(cruise)  # the replayed cruise's ship, not the `vessel` setting
-    vw = cfg.model.vessel_weight
     full = process_cruise(events, names, stations, track, r)
     plan_full = plan_from_log(full, stations, names)
     apply_status(plan_full, full, r)
     actual = {row.row: row.actual_start for row in plan_full.rows}
 
     others = {k: v for k, v in history.items() if k != cruise}
+    starts = cruise_starts(others)
     hist_acts = [a for lg in others.values() for a in lg.activities]
     hist_visits = [v for lg in others.values() for v in lg.visits]
     th_kn = (th.tow_speed_min_kn, th.tow_speed_max_kn)
@@ -160,19 +159,25 @@ def backtest_cruise(
             hist_visits,
             log.visits,
         )
+        # Ages from the replay time: the weights a live run would have had then.
+        weights = recency_weights(starts, t, cfg.model.recency_half_life_y)
         transit = TransitModel(
             hist_legs,
             transit_legs(log.visits, stations, r, activities=log.activities),
             th.min_samples,
-            cfg.model.current_weight,
+            cfg.model.current_transit_weight,
             cfg.model.default_transit_kn,
             th.stopped_kn,
             th.max_speed_kn,
-            vessel,
-            vw,
+            weights,
         )
         tows = TowSpeedModel.build(
-            hist_acts, log.activities, th.min_samples, cfg.model.current_weight, *th_kn, vessel, vw
+            hist_acts,
+            log.activities,
+            th.min_samples,
+            cfg.model.current_transit_weight,
+            *th_kn,
+            weights,
         )
         start = StartState(
             t,
