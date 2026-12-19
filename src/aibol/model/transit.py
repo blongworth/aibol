@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from aibol.events.visits import Leg
 from aibol.model.durations import Basis, weighted_quantile
-from aibol.model.vessel import pool
+from aibol.model.recency import effective_n
 
 
 def transit_minutes(distance_nm: float, speed_kn: float) -> float:
@@ -39,28 +39,21 @@ class TransitModel:
         default_kn: float = 9.0,
         stopped_kn: float = 1.0,
         max_speed_kn: float = 20.0,
-        vessel: str | None = None,
-        vessel_weight: float = 2.0,
+        cruise_weights: dict[str, float] | None = None,
     ):
         self.n_tow_legs = sum(lg.during_tow for lg in [*history, *current])
         history = [lg for lg in history if not lg.during_tow]
         current = [lg for lg in current if not lg.during_tow]
         legs = [(lg, False) for lg in history] + [(lg, True) for lg in current]
         legs = [(lg, c) for lg, c in legs if 0.5 <= lg.speed_kn <= max_speed_kn]
-        p = pool(
-            [lg.cruise for lg, _ in legs],
-            [c for _, c in legs],
-            vessel,
-            min_samples,
-            vessel_weight,
-            current_weight,
-        )
-        legs = [legs[i] for i in p.keep]
+        cw = cruise_weights or {}
         self.speeds = [lg.speed_kn for lg, _ in legs]
-        self.weights = p.weights
+        self.weights = [current_weight if c else cw.get(lg.cruise, 1.0) for lg, c in legs]
         self.n_current = sum(c for _, c in legs)
-        self.history_pool = p.label
-        self.n_same_vessel = p.n_same_vessel
+        past = [w for w, (_, c) in zip(self.weights, legs, strict=True) if not c]
+        self.n_eff_past = effective_n(past)
+        total = sum(self.weights)
+        self.current_share = (total - sum(past)) / total if total > 0 else 0.0
         self.min_samples = min_samples
         self.default_kn = default_kn
         self.stopped_kn = stopped_kn

@@ -387,15 +387,16 @@ uv run aibol -C ~/aibol-data/cruises/ar110 accuracy   # predicted vs actual star
 
 - Times are medians of 2000 simulated runs through the rest of the list. Each
   run draws activity durations and transit speeds from past cruises, with this
-  cruise's completed activities weighted 3x.
-- History comes from the same ship when it has enough: past cruises on this
-  cruise's vessel (`vessel`, or the letters of `cruise`: `ar106` is `ar`) plus
-  this cruise, when they give at least `min_samples` examples. Otherwise all
-  ships are used, with this ship's past cruises weighted 2x (`vessel_weight`
-  under `[model]`). This applies to transit speed and tow speed; activity
-  durations, station approach and overhead use all ships equally. `schedule.json` (`model`) and
-  `aibol run --once` show which was used. `aibol backtest <cruise>` uses the
-  replayed cruise's own ship.
+  cruise's completed activities weighted 3x (`current_weight`).
+- Transit speed and tow speed use every ship's history, weighted by age: a past
+  cruise counts half as much for each year since it started
+  (`recency_half_life_y = 1` under `[model]`). This cruise's own transit legs and
+  tows count 10x (`current_transit_weight`). Activity durations, station
+  approach and overhead are not weighted by age. `schedule.json` (`model`) and
+  `aibol run --once` show the half-life, the effective number of past samples
+  (`n_eff_past`) and this cruise's share of the weight. `aibol backtest <cruise>`
+  ages history from the replay time. `vessel` is shown there too but no longer
+  changes predictions; an old `vessel_weight` setting is ignored with a warning.
 - The range is P10–P90: in about 8 of 10 cases the event should start inside it.
 - The page shows event times, ranges and countdowns rounded to the nearest 5
   minutes (`round_min` under `[display]`; 1 shows exact minutes). The clock and

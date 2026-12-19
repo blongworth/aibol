@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from aibol.events.activities import Activity
 from aibol.geo import distance_nm
 from aibol.model.durations import Excluded, weighted_quantile
-from aibol.model.vessel import pool
+from aibol.model.recency import effective_n
 
 MIN_TOW_MIN = 60.0  # shorter tows are aborted or test deployments
 MIN_TOW_NM = 2.0  # less than this is an adaptive tow or a station hold, not a transect
@@ -66,28 +66,25 @@ class TowSpeedModel:
     excluded: list[Excluded] = field(default_factory=list)
     min_samples: int = 5
     current_weight: float = 3.0
-    vessel: str | None = None
-    vessel_weight: float = 2.0
+    cruise_weights: dict[str, float] | None = None  # past cruise -> weight; missing: 1
     _used: list[TowSample] = field(default_factory=list, repr=False)
-    history_pool: str | None = field(default=None, init=False)
-    n_same_vessel: int = field(default=0, init=False)
+    n_eff_past: float = field(default=0.0, init=False)
+    current_share: float = field(default=0.0, init=False)
     _speeds: list[float] = field(default_factory=list, repr=False)
     _weights: list[float] = field(default_factory=list, repr=False)
     _cum: list[float] = field(default_factory=list, repr=False)
 
     def __post_init__(self):
-        p = pool(
-            [s.cruise for s in self.samples],
-            [s.current for s in self.samples],
-            self.vessel,
-            self.min_samples,
-            self.vessel_weight,
-            self.current_weight,
-        )
-        self._used = [self.samples[i] for i in p.keep]
-        self.history_pool, self.n_same_vessel = p.label, p.n_same_vessel
+        cw = self.cruise_weights or {}
+        self._used = list(self.samples)
         self._speeds = [s.speed_kn for s in self._used]
-        self._weights = p.weights
+        self._weights = [
+            self.current_weight if s.current else cw.get(s.cruise, 1.0) for s in self._used
+        ]
+        past = [w for w, s in zip(self._weights, self._used, strict=True) if not s.current]
+        self.n_eff_past = effective_n(past)
+        total = sum(self._weights)
+        self.current_share = (total - sum(past)) / total if total > 0 else 0.0
         self._cum = list(itertools.accumulate(self._weights))
 
     @classmethod
@@ -99,8 +96,7 @@ class TowSpeedModel:
         current_weight: float = 3.0,
         min_kn: float = 1.5,
         max_kn: float = 7.0,
-        vessel: str | None = None,
-        vessel_weight: float = 2.0,
+        cruise_weights: dict[str, float] | None = None,
     ) -> TowSpeedModel:
         samples: list[TowSample] = []
         excluded: list[Excluded] = []
@@ -108,7 +104,7 @@ class TowSpeedModel:
             for a in acts:
                 if a.tow and a.status == "complete":
                     _add(a, is_current, min_kn, max_kn, samples, excluded)
-        return cls(samples, excluded, min_samples, current_weight, vessel, vessel_weight)
+        return cls(samples, excluded, min_samples, current_weight, cruise_weights)
 
     @property
     def has_history(self) -> bool:
@@ -135,8 +131,8 @@ class TowSpeedModel:
         return {
             "n": len(self._used),
             "n_current": sum(s.current for s in self._used),
-            "history_pool": self.history_pool,
-            "n_same_vessel": self.n_same_vessel,
+            "n_eff_past": round(self.n_eff_past, 1),
+            "current_share": round(self.current_share, 2),
             "basis": "history" if self.has_history else "no-estimate",
             "median_kn": r(self.median_kn),
             "p10_kn": r(self.quantile(0.1)),

@@ -25,6 +25,7 @@ from aibol.events.visits import (
 )
 from aibol.history import load_history
 from aibol.model.durations import DurationModel
+from aibol.model.recency import cruise_starts, recency_weights
 from aibol.model.tows import TowSpeedModel
 from aibol.model.transit import TransitModel
 from aibol.plan.load import PlanWatcher, apply_status
@@ -86,6 +87,7 @@ class Runner:
                 )
         self.history = history
         self.history_built = cache.meta().get("built_at")
+        self.cruise_starts = cruise_starts(history)
         self.hist_acts = [a for lg in history.values() for a in lg.activities]
         self.hist_visits = [v for lg in history.values() for v in lg.visits]
         self.hist_legs = [
@@ -157,28 +159,27 @@ class Runner:
             self.hist_visits,
             log.visits,
         )
+        weights = recency_weights(self.cruise_starts, now, cfg.model.recency_half_life_y)
         transit = TransitModel(
             self.hist_legs,
             transit_legs(
                 log.visits, self.stations, th.station_radius_nm, activities=log.activities
             ),
             th.min_samples,
-            cfg.model.current_weight,
+            cfg.model.current_transit_weight,
             cfg.model.default_transit_kn,
             th.stopped_kn,
             th.max_speed_kn,
-            cfg.current_vessel,
-            cfg.model.vessel_weight,
+            weights,
         )
         tows = TowSpeedModel.build(
             self.hist_acts,
             log.activities,
             th.min_samples,
-            cfg.model.current_weight,
+            cfg.model.current_transit_weight,
             th.tow_speed_min_kn,
             th.tow_speed_max_kn,
-            cfg.current_vessel,
-            cfg.model.vessel_weight,
+            weights,
         )
         return Snapshot(now, log, cur, durations, transit, ship, tows)
 
@@ -328,10 +329,14 @@ class Runner:
                 "median_kn": round(transit.median_kn, 2),
                 "basis": "history" if transit.has_history else "plan-based",
                 "legs_with_tow_left_out": transit.n_tow_legs,
-                "history_pool": transit.history_pool,
-                "n_same_vessel": transit.n_same_vessel,
+                "half_life_y": self.cfg.model.recency_half_life_y,
+                "n_eff_past": round(transit.n_eff_past, 1),
+                "current_share": round(transit.current_share, 2),
             },
-            "tow_speed": tows.summary(),
+            "tow_speed": {
+                **tows.summary(),
+                "half_life_y": self.cfg.model.recency_half_life_y,
+            },
         }
 
     def check_plan(self, now: datetime | None = None) -> bool:
