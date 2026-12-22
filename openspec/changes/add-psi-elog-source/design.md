@@ -28,7 +28,7 @@ See proposal.md for why. The current code:
 - Writing to the ELOG.
 - Attachments, threaded replies, or entry text beyond the mapped `comment`.
 - Reading elogd's flat files on disk, or running an elogd mirror. Both are possible later as other kinds.
-- Using the RSS feed. It is guest-only, and the documentation says nothing about which attributes it carries.
+- Using the RSS feed. Checked on the AR105-03 ELOG: each item title is the attribute values joined by commas, with no names, and empty attributes are left out, so the fields cannot be told apart. It is also guest-only and holds a fixed number of items rather than a time window.
 
 ## Decisions
 
@@ -45,7 +45,7 @@ The factory takes the whole `Sources` settings and dispatches on `kind` through 
 
 **2. `PsiElogSource` = fetcher + parser + field map.**
 - **Fetcher:** an `httpx.Client` with a cookie jar. It does `GET {url}/{logbook}/?last={window_days}&npp=1000` plus the export parameter for the chosen format, and logs in when needed (decision 5).
-- **Parser:** `parse(body, content_type) -> (format, list[Row])`, where `Row = (message_id, {attribute: value})`.
+- **Parser:** `parse(body) -> (format, list[Row])`, where `Row = (message_id, {attribute: value})`. The format is sniffed from the body: elogd sends every export as `text/plain`.
   - `csv`: the `csv` module, with the delimiter sniffed (CSV1 uses `,`, CSV3 uses `;`).
   - `xml`: `xml.etree.ElementTree`, one element per entry.
   - `html`: an `html.parser` subclass that finds the summary table. Its header row gives the attribute names, and each row's link `…/<id>` gives the message ID.
@@ -118,12 +118,12 @@ instrument = "Instrument"
 - Writes nothing.
 
 **9. Test files.**
-`tests/data/elog/` holds saved pages:
+`tests/data/elog/` holds saved pages, with their origin in `tests/data/elog/SOURCES.md` (CSV has no comment syntax):
 - the CSV export
 - the XML export
 - an HTML list
 - a login form
-- an edited and a deleted version of the CSV
+- edited and deleted versions are built in the tests from small CSV1 exports
 
 Until a ship sample exists, these come from another elogd. Each file's header comment records where it came from. When the ship sample arrives it is added beside them and becomes the primary test. The local `FakeElog` server in `tests/test_elog.py` is extended to serve these pages and to require a cookie.
 
@@ -142,6 +142,19 @@ Until a ship sample exists, these come from another elogd. Each file's header co
 - If a login is needed, put the password in `/etc/default/aibol` (the service's `EnvironmentFile`) as `AIBOL_ELOG_PASSWORD`, not in the cruise folder.
 - Rollback: remove `[sources.elog]` and go back to `elog_csv`.
 
+## Settled by a real ELOG
+
+Checked on 2026-12-22 against the AR105-03 science event log, `http://elog.whoi.edu:8026/ar105-03-SE/` (elogd 3.1.4, guest read). Samples are in `tests/data/elog/`.
+
+- **Export parameter:** `mode=CSV1` (`,`), `mode=CSV3` (`;`, adds `Text`) and `mode=XML` all work with `last=<days>`. `auto` asks for `CSV1`.
+- **Content type:** every export is `text/plain`, so the format is told from the body.
+- **Paging:** exports ignore `npp` and are never paged. An empty window gives a header-only CSV, not HTML. Only the HTML list is paged, and it states its total (`<b>20 Entries</b>`), which is how paging is detected.
+- **Attributes:** the R2R names (`dateTime8601`, `Instrument`, `Action`, `Station`, `Cast`, `Latitude`, `Longitude`, `Comment`). The default map reads all 20 entries with no problems.
+- **Times:** `dateTime8601` has an offset (`+00:00`). `Date` is RFC 2822 with a double space, parsed by `email.utils`.
+- **Missing values:** the string `NaN`. It is read as empty for every field, in `base.text()`, which also fixes `elog_csv` and `elog_url` reading `NaN` as a station name.
+- **HTML list:** shows only the list columns, with no `Date` or `dateTime8601`. Mapping `time = "GPS_Time"` with `time_format = "%Y/%m/%d %H:%M:%S"` and `timezone = "UTC"` reads it. Its rows have no closing `</tr>`.
+- **Login:** not needed here. The login form fields (`uname`, `upwd`) are still unconfirmed on a real server, and are tested only against `FakePsiElog`.
+
 ## Open Questions
 
-- The ship's elogd version, export parameter, login fields, attribute names and time zone. These are settled by the sample in task 1.1. They may change defaults, but not the design.
+- Whether other ships' ELOGs need a login, and whether elogd's login form is as assumed. `elog-probe` reports "needs a login" when they do.

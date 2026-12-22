@@ -14,7 +14,7 @@ The live event source SHALL be chosen by `[sources.elog] kind`: `psi` (a PSI ELO
 - **THEN** the settings fail to load with an error naming the allowed kinds
 
 ### Requirement: Reading a PSI ELOG logbook
-For `kind = "psi"`, the system SHALL read entries from the last `window_days` (default 2) of the logbook at `url`/`logbook`, using GET requests only and at most one listing request per poll. It SHALL use the logbook's CSV or XML export when available, and otherwise its HTML entry list; `format` (default `auto`) MAY force one. Each entry SHALL keep its ELOG message ID.
+For `kind = "psi"`, the system SHALL read entries from the last `window_days` (default 2) of the logbook at `url`/`logbook`, reading with GET requests only (a login, when needed, is one form post) and at most one listing request per poll, plus one retry after a login. It SHALL use the logbook's CSV or XML export when available, and otherwise its HTML entry list; `format` (default `auto`) MAY force one. Each entry SHALL keep its ELOG message ID.
 
 #### Scenario: Export available
 - **WHEN** the logbook returns its recent entries as a CSV export
