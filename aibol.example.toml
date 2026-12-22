@@ -9,6 +9,23 @@ ship_url = "http://127.0.0.1:8090"   # taffrail (same box; else its address); /a
 # elog_url = "http://elog.ship.local/api/events"   # shipboard Elog over HTTP, or:
 elog_csv = "elog.csv"                              # a CSV export that is re-read when it changes
 
+# The ship's PSI ELOG, read live (README "The live event log"). To use it, remove
+# elog_csv/elog_url above, uncomment this table, and check it with `aibol elog-probe`.
+# [sources.elog]
+# kind = "psi"                        # psi | http | csv
+# url = "http://elog.whoi.edu:8026"   # the elogd server
+# logbook = "ar105-03-SE"             # the logbook name, as in its URL
+# format = "auto"                     # auto (CSV export, else the HTML list) | csv | xml | html
+# window_days = 2                     # entries from this many days back are read each poll
+# poll_min_s = 60                     # never ask the ELOG more often than this
+# timezone = "UTC"                    # for entry times without an offset; required if there are any
+# time_format = ""                    # strptime format for non-ISO times, e.g. "%Y/%m/%d %H:%M:%S"
+# username = ""                       # empty: guest access
+# password_env = "AIBOL_ELOG_PASSWORD"  # the password is never put in this file
+# [sources.elog.fields]               # event field = ELOG attribute (or a list tried in order)
+# time = ["dateTime8601", "Date"]
+# instrument = "Instrument"
+
 [paths]
 plan = "events.csv"       # the upcoming events list
 history = "../../data/history"  # cache written by `aibol build-history`, shared by all cruises

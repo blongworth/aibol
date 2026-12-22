@@ -1,0 +1,464 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!-- ELOGD Version 3.1.4 export.xml -->
+<ELOG_LIST>
+	<ENTRY>
+		<MID>1</MID>
+		<DATE>Sat, 28 Nov 2026 14:53:38 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261128.1453.001</Event>
+		<Instrument>Ship</Instrument>
+		<Action>startCruise</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.761678</Latitude>
+		<Longitude>-92.098692</Longitude>
+		<Seafloor_in_meters>NaN</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261128.1453.001</R2R_Event>
+		<dateTimeUTC>20261128.1453</dateTimeUTC>
+		<GPS_Time>2026/11/28 14:53:32</GPS_Time>
+		<dateTime8601>2026-11-28T14:53:35+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>2</MID>
+		<DATE>Sat, 28 Nov 2026 15:02:12 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261128.1502.001</Event>
+		<Instrument>UHDAS</Instrument>
+		<Action>start</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.768156</Latitude>
+		<Longitude>-92.099941</Longitude>
+		<Seafloor_in_meters>NaN</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261128.1502.001</R2R_Event>
+		<dateTimeUTC>20261128.1502</dateTimeUTC>
+		<GPS_Time>2026/11/28 15:02:07</GPS_Time>
+		<dateTime8601>2026-11-28T15:02:09+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>3</MID>
+		<DATE>Sat, 28 Nov 2026 15:07:58 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261128.1507.001</Event>
+		<Instrument>Kongsberg EM 712</Instrument>
+		<Action>start</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.777605</Latitude>
+		<Longitude>-92.096972</Longitude>
+		<Seafloor_in_meters>16.4767</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261128.1507.001</R2R_Event>
+		<dateTimeUTC>20261128.1507</dateTimeUTC>
+		<GPS_Time>2026/11/28 15:07:52</GPS_Time>
+		<dateTime8601>2026-11-28T15:07:56+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>4</MID>
+		<DATE>Sat, 28 Nov 2026 15:24:21 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261128.1524.001</Event>
+		<Instrument>CSTARS HZG radar</Instrument>
+		<Action>start</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.798006</Latitude>
+		<Longitude>-92.036157</Longitude>
+		<Seafloor_in_meters>25.2991</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261128.1524.001</R2R_Event>
+		<dateTimeUTC>20261128.1524</dateTimeUTC>
+		<GPS_Time>2026/11/28 15:24:17</GPS_Time>
+		<dateTime8601>2026-11-28T15:24:19+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>5</MID>
+		<DATE>Sat, 28 Nov 2026 16:13:02 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261128.1608.001</Event>
+		<Instrument>Kongsberg SBP-29</Instrument>
+		<Action>start</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.872497</Latitude>
+		<Longitude>-91.823861</Longitude>
+		<Seafloor_in_meters>93.8986</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261128.1608.001</R2R_Event>
+		<dateTimeUTC>20261128.1612</dateTimeUTC>
+		<GPS_Time>2026/11/28 16:12:57</GPS_Time>
+		<dateTime8601>2026-11-28T16:13:00+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>6</MID>
+		<DATE>Sat, 28 Nov 2026 16:13:21 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261128.1613.001</Event>
+		<Instrument>Valeport SVS</Instrument>
+		<Action>deploy</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.873015</Latitude>
+		<Longitude>-91.822403</Longitude>
+		<Seafloor_in_meters>94.2902</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261128.1613.001</R2R_Event>
+		<dateTimeUTC>20261128.1613</dateTimeUTC>
+		<GPS_Time>2026/11/28 16:13:17</GPS_Time>
+		<dateTime8601>2026-11-28T16:13:18+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>7</MID>
+		<DATE>Sat, 28 Nov 2026 16:19:55 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261128.1619.001</Event>
+		<Instrument>Underway Science seawater</Instrument>
+		<Action>start</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.883235</Latitude>
+		<Longitude>-91.793551</Longitude>
+		<Seafloor_in_meters>102.586</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261128.1619.001</R2R_Event>
+		<dateTimeUTC>20261128.1619</dateTimeUTC>
+		<GPS_Time>2026/11/28 16:19:52</GPS_Time>
+		<dateTime8601>2026-11-28T16:19:52+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>8</MID>
+		<DATE>Sat, 28 Nov 2026 16:20:11 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261128.1619.001</Event>
+		<Instrument>GO pCO2 8050</Instrument>
+		<Action>start</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.883614</Latitude>
+		<Longitude>-91.792441</Longitude>
+		<Seafloor_in_meters>102.829</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261128.1619.001</R2R_Event>
+		<dateTimeUTC>20261128.1620</dateTimeUTC>
+		<GPS_Time>2026/11/28 16:20:07</GPS_Time>
+		<dateTime8601>2026-11-28T16:20:08+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>9</MID>
+		<DATE>Sun, 29 Nov 2026 15:33:44 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261129.1533.001</Event>
+		<Instrument>Kongsberg SBP-29</Instrument>
+		<Action>stop</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.876215</Latitude>
+		<Longitude>-85.228801</Longitude>
+		<Seafloor_in_meters>25.1706</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment>entering canadian EEZ</Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261129.1533.001</R2R_Event>
+		<dateTimeUTC>20261129.1533</dateTimeUTC>
+		<GPS_Time>2026/11/29 15:33:37</GPS_Time>
+		<dateTime8601>2026-11-29T15:33:41+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>10</MID>
+		<DATE>Sun, 29 Nov 2026 15:34:11 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261129.1533.001</Event>
+		<Instrument>Kongsberg EM 712</Instrument>
+		<Action>stop</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.875636</Latitude>
+		<Longitude>-85.226501</Longitude>
+		<Seafloor_in_meters>25.9903</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment>entering canadian EEZ</Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261129.1533.001</R2R_Event>
+		<dateTimeUTC>20261129.1534</dateTimeUTC>
+		<GPS_Time>2026/11/29 15:34:07</GPS_Time>
+		<dateTime8601>2026-11-29T15:34:08+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>11</MID>
+		<DATE>Sun, 29 Nov 2026 15:34:34 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261129.1534.001</Event>
+		<Instrument>UHDAS</Instrument>
+		<Action>stop</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>46.875242</Latitude>
+		<Longitude>-85.224967</Longitude>
+		<Seafloor_in_meters>NaN</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment>entering canadian EEZ</Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261129.1534.001</R2R_Event>
+		<dateTimeUTC>20261129.1534</dateTimeUTC>
+		<GPS_Time>2026/11/29 15:34:27</GPS_Time>
+		<dateTime8601>2026-11-29T15:34:31+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>12</MID>
+		<DATE>Wed, 02 Dec 2026 19:59:49 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261202.1959.001</Event>
+		<Instrument>Underway Science seawater</Instrument>
+		<Action>stop</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>44.707288</Latitude>
+		<Longitude>-75.487387</Longitude>
+		<Seafloor_in_meters>NaN</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment>stopped for docking</Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261202.1959.001</R2R_Event>
+		<dateTimeUTC>20261202.1959</dateTimeUTC>
+		<GPS_Time>2026/12/02 19:59:45</GPS_Time>
+		<dateTime8601>2026-12-02T19:59:45+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>13</MID>
+		<DATE>Mon, 07 Dec 2026 22:36:40 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261207.2236.001</Event>
+		<Instrument>UHDAS</Instrument>
+		<Action>start</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>42.246434</Latitude>
+		<Longitude>-67.561357</Longitude>
+		<Seafloor_in_meters>NaN</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261207.2236.001</R2R_Event>
+		<dateTimeUTC>20261207.2236</dateTimeUTC>
+		<GPS_Time>2026/12/07 22:36:35</GPS_Time>
+		<dateTime8601>2026-12-07T22:36:36+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>14</MID>
+		<DATE>Mon, 07 Dec 2026 22:41:01 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261207.2240.001</Event>
+		<Instrument>Kongsberg EM 712</Instrument>
+		<Action>start</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>42.239848</Latitude>
+		<Longitude>-67.571006</Longitude>
+		<Seafloor_in_meters>245.266</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261207.2240.001</R2R_Event>
+		<dateTimeUTC>20261207.2240</dateTimeUTC>
+		<GPS_Time>2026/12/07 22:40:55</GPS_Time>
+		<dateTime8601>2026-12-07T22:40:57+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>15</MID>
+		<DATE>Mon, 07 Dec 2026 22:53:26 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261207.2253.001</Event>
+		<Instrument>GO pCO2 8050</Instrument>
+		<Action>start</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>42.223159</Latitude>
+		<Longitude>-67.599250</Longitude>
+		<Seafloor_in_meters>229.427</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261207.2253.001</R2R_Event>
+		<dateTimeUTC>20261207.2253</dateTimeUTC>
+		<GPS_Time>2026/12/07 22:53:20</GPS_Time>
+		<dateTime8601>2026-12-07T22:53:22+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>16</MID>
+		<DATE>Tue, 08 Dec 2026 11:03:28 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261208.1103.001</Event>
+		<Instrument>Underway Science seawater</Instrument>
+		<Action>stop</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>NaN</Latitude>
+		<Longitude>NaN</Longitude>
+		<Seafloor_in_meters>NaN</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment>shut off due to weather</Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261208.1103.001</R2R_Event>
+		<dateTimeUTC>20261208.1310</dateTimeUTC>
+		<GPS_Time>2026/12/08 13:10:00</GPS_Time>
+		<dateTime8601>2026-12-08T11:03:26+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>17</MID>
+		<DATE>Wed, 09 Dec 2026 10:31:53 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261209.1031.001</Event>
+		<Instrument>UHDAS</Instrument>
+		<Action>stop</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>41.475410</Latitude>
+		<Longitude>-70.730985</Longitude>
+		<Seafloor_in_meters>22.7075</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261209.1031.001</R2R_Event>
+		<dateTimeUTC>20261209.1031</dateTimeUTC>
+		<GPS_Time>2026/12/09 10:31:50</GPS_Time>
+		<dateTime8601>2026-12-09T10:31:51+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>18</MID>
+		<DATE>Wed, 09 Dec 2026 10:32:10 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261209.1032.001</Event>
+		<Instrument>Kongsberg EM 712</Instrument>
+		<Action>stop</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>41.475409</Latitude>
+		<Longitude>-70.730985</Longitude>
+		<Seafloor_in_meters>22.6984</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261209.1032.001</R2R_Event>
+		<dateTimeUTC>20261209.1032</dateTimeUTC>
+		<GPS_Time>2026/12/09 10:32:05</GPS_Time>
+		<dateTime8601>2026-12-09T10:32:08+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>19</MID>
+		<DATE>Wed, 09 Dec 2026 14:55:39 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261209.1455.001</Event>
+		<Instrument>CSTARS HZG radar</Instrument>
+		<Action>stop</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>41.488290</Latitude>
+		<Longitude>-70.694987</Longitude>
+		<Seafloor_in_meters>NaN</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261209.1455.001</R2R_Event>
+		<dateTimeUTC>20261209.1455</dateTimeUTC>
+		<GPS_Time>2026/12/09 14:55:35</GPS_Time>
+		<dateTime8601>2026-12-09T14:55:37+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+	<ENTRY>
+		<MID>20</MID>
+		<DATE>Wed, 09 Dec 2026 18:52:37 +0000</DATE>
+		<ENCODING>plain</ENCODING>
+		<Event>20261209.1827.001</Event>
+		<Instrument>Ship</Instrument>
+		<Action>endCruise</Action>
+		<Transect>NaN</Transect>
+		<Station>NaN</Station>
+		<Cast>NaN</Cast>
+		<Latitude>41.522643</Latitude>
+		<Longitude>-70.673439</Longitude>
+		<Seafloor_in_meters>NaN</Seafloor_in_meters>
+		<Author>observer1</Author>
+		<Comment></Comment>
+		<Cruise>ar105-03</Cruise>
+		<R2R_Event>ar105-03-SE-20261209.1827.001</R2R_Event>
+		<dateTimeUTC>20261209.1520</dateTimeUTC>
+		<GPS_Time>2026/12/09 15:20:00</GPS_Time>
+		<dateTime8601>2026-12-09T18:52:34+00:00</dateTime8601>
+		<Revisions></Revisions>
+		<TEXT></TEXT>
+	</ENTRY>
+</ELOG_LIST>

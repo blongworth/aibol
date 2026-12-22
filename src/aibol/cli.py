@@ -49,10 +49,8 @@ def cmd_check_plan(cfg: Config, args: argparse.Namespace) -> int:
             print(f"  {err}")
         return 1
     note = "statuses from the status column only (no event log configured)"
-    if cfg.sources.elog_url or cfg.sources.elog_csv:
-        src = make_event_source(
-            cfg.sources.elog_url, cfg.sources.elog_csv, cfg.cruise, cfg.sources.timeout_s
-        )
+    src = make_event_source(cfg.sources, cfg.cruise)
+    if src is not None:
         src.poll()
         if src.error:
             note = f"event log not read: {src.error}"
@@ -78,6 +76,43 @@ def cmd_check_plan(cfg: Config, args: argparse.Namespace) -> int:
     for w in plan.warnings:
         print(f"  warning: {w}")
     return 0
+
+
+def cmd_elog_probe(cfg: Config, args: argparse.Namespace) -> int:
+    """Read the configured event log once and show what came back. Writes nothing."""
+    from aibol.sources.elog import PsiElogSource, make_event_source
+
+    src = make_event_source(cfg.sources, cfg.cruise)
+    if src is None:
+        print("no event log configured: add [sources.elog] to the settings")
+        return 1
+    if isinstance(src, PsiElogSource):
+        print(f"URL: {src.request_url}")
+        src.poll(force=True)
+        print(f"format: {src.detected_format or 'none'}")
+        print(f"entries listed: {src.entries}")
+    else:
+        print(f"source: {getattr(src, 'url', None) or getattr(src, 'path', '')}")
+        src.poll()
+    print(f"events read: {len(src.events)}")
+    if src.events:
+        print(f"  first: {_event_line(src.events[0])}")
+        print(f"  last:  {_event_line(src.events[-1])}")
+    if isinstance(src, PsiElogSource) and src.attributes:
+        print(f"attributes: {', '.join(src.attributes)}")
+        unused = [a for a in src.attributes if a not in src.used_attributes]
+        print(f"not used by the field map: {', '.join(unused) or 'none'}")
+    if src.error:
+        print(f"error: {src.error}")
+    for problem in getattr(src, "problems", []):
+        print(f"  problem: {problem}")
+    return 0 if src.events else 1
+
+
+def _event_line(e) -> str:
+    where = f" at {e.station}" if e.station else ""
+    cast = f" cast {e.cast}" if e.cast else ""
+    return f"{e.time:%Y-%m-%dT%H:%M:%SZ} {e.instrument} {e.action}{where}{cast}"
 
 
 def cruise_line(r, cfg: Config) -> str:
@@ -301,6 +336,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("plan", nargs="?", type=Path, help="events list CSV (default: paths.plan)")
     p.set_defaults(func=cmd_check_plan)
+
+    p = sub.add_parser(
+        "elog-probe",
+        help="read the event log once and show the URL, format, events and any problems "
+        "(for setting up a ship's ELOG; writes nothing)",
+    )
+    p.set_defaults(func=cmd_elog_probe)
 
     p = sub.add_parser(
         "build-history", help="download past cruise event logs and tracks into the local cache"

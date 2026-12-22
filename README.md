@@ -8,7 +8,7 @@ It combines:
 
 - **your list of upcoming events** (station, event), kept up to date during the cruise;
 - **live ship position and speed** from [taffrail](https://github.com/blongworth/taffrail) (`/api/positions`);
-- **the live event log** from the shipboard Elog over HTTP, or a CSV export of it;
+- **the live event log** from the ship's PSI ELOG web interface, another HTTP endpoint, or a CSV export of it;
 - **past cruises' event logs and tracks** from the NES-LTER API v3, cached locally before sailing.
 
 Each predicted time gets a P10–P90 range only when every duration it depends on
@@ -272,6 +272,53 @@ uv run aibol -C ~/aibol-data/cruises/ar110 check-plan
 `build-history` caches event logs, casts and 1-minute tracks for every
 NES-LTER cruise in the API (27 cruises at the time of writing). Predictions use
 only this cache, so nothing needs the internet at sea.
+
+### The live event log
+
+On ships whose event log is a PSI ELOG (elogd), aibol reads the logbook's web
+interface directly. It needs no change on the ship. Add to the cruise's `aibol.toml`,
+in place of `elog_csv`:
+
+```toml
+[sources.elog]
+kind = "psi"
+url = "http://elog.whoi.edu:8026"
+logbook = "ar105-03-SE"
+```
+
+Then check what aibol reads:
+
+```sh
+uv run aibol -C <cruise folder> elog-probe
+```
+
+It makes one request and prints the URL, the format (`csv` export, `xml`, or the
+`html` list), the first and last events, the ELOG attributes and which of them the
+field map does not use, and any problems. It writes nothing, and exits 1 when no
+events were read. Adjust `[sources.elog]` until it reads the events you expect:
+
+- **Different attribute names:** map them in `[sources.elog.fields]`, e.g.
+  `instrument = "Gear"`. The defaults are the R2R names: `dateTime8601` (else the
+  entry `Date`), `Instrument`, `Action`, `Station`, `Cast`, `Latitude`,
+  `Longitude`, `Comment`. `NaN` counts as empty.
+- **Times without an offset:** set `timezone` (and `time_format` if they are not
+  ISO 8601). aibol never guesses a time zone.
+- **Only the HTML list works:** it shows only the logbook's list columns, which may
+  not include `dateTime8601`. Map `time` to a column it does show, such as
+  `GPS_Time` with `time_format = "%Y/%m/%d %H:%M:%S"` and `timezone = "UTC"`.
+- **A login is needed:** set `username`, and put the password in
+  `/etc/default/aibol` as `AIBOL_ELOG_PASSWORD=...` (or name another variable with
+  `password_env`, or a file with `password_file`). A password in `aibol.toml` is
+  refused.
+
+Each poll asks for the last `window_days` (default 2) of entries, at most once per
+`poll_min_s` (default 60 s). Entries are tracked by ELOG message ID: an entry edited
+at sea replaces its earlier version, and one deleted from the window is dropped and
+reported. If the ELOG cannot be read, the last events read are kept and the page
+shows the event log as unavailable, with the reason.
+
+aibol does not use the ELOG's RSS feed: its items list values without attribute
+names and leave out empty ones.
 
 ### Aboard
 

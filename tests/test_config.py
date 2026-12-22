@@ -59,3 +59,23 @@ def test_tow_speed_range_must_be_increasing(tmp_path: Path):
     f.write_text("[thresholds]\ntow_speed_min_kn = 5\ntow_speed_max_kn = 5\n")
     with pytest.raises(ValidationError, match="tow_speed_min_kn"):
         load_config(f)
+
+
+def test_example_elog_block_is_valid_when_uncommented(tmp_path: Path):
+    example = Path(__file__).parent.parent / "aibol.example.toml"
+    assert load_config(example).sources.elog is None
+    lines = []
+    in_block = False
+    for line in example.read_text().splitlines():
+        if line.startswith("elog_csv"):
+            continue  # the instructions say to remove it
+        if line.startswith("# [sources.elog]"):
+            in_block = True
+        elif in_block and not line.startswith("# "):
+            in_block = False
+        lines.append(line[2:] if in_block else line)
+    f = tmp_path / "aibol.toml"
+    f.write_text("\n".join(lines))
+    e = load_config(f).sources.elog
+    assert (e.kind, e.logbook, e.timezone) == ("psi", "ar105-03-SE", "UTC")
+    assert e.fields == {"time": ["dateTime8601", "Date"], "instrument": "Instrument"}
