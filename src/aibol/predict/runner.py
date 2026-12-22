@@ -101,10 +101,8 @@ class Runner:
             th.sog_window_min,
             th.max_speed_kn,
         )
-        if events is None and (cfg.sources.elog_url or cfg.sources.elog_csv):
-            events = make_event_source(
-                cfg.sources.elog_url, cfg.sources.elog_csv, cfg.cruise, cfg.sources.timeout_s
-            )
+        if events is None:
+            events = make_event_source(cfg.sources, cfg.cruise)
         self.events = events
         self.plan = PlanWatcher(
             cfg.paths.plan, self.stations, self.names, th.coord_conflict_nm, cfg.display.timezone
@@ -260,6 +258,8 @@ class Runner:
             e = self.events
             latest = e.events[-1].time if e.events else None
             detail = e.error or f"{len(e.events)} events; latest logged {iso(latest) or 'none'}"
+            if getattr(e, "detected_format", None):
+                detail += f"; ELOG {e.detected_format}"
             age = None if e.last_success is None else (now - e.last_success).total_seconds()
             out["elog"] = SourceInfo(e.status(now, th.elog_stale_min), age, e.last_success, detail)
         p = self.plan

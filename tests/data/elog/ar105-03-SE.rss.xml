@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<rss version="2.0">
+<channel>
+<title>ELOG ar105-03-SE</title>
+<link>http://elog-dev:8026/ar105-03-SE</link>
+<description>&quot;ar105-03&quot;, &quot;R/V Neil Armstrong&quot;, &quot;2026&quot;, &quot;11&quot;, &quot;28&quot;, &quot;&quot;, &quot;Transit to Woods Hole&quot;, &quot; &quot;, &quot; &quot;</description>
+<generator>ELOG V3.1.4</generator>
+<image>
+<url>http://elog-dev:8026/ar105-03-SE/elog.png</url>
+<title>ELOG ar105-03-SE</title>
+<link>http://elog-dev:8026/ar105-03-SE</link>
+</image>
+<item>
+<title>20261209.1827.001, Ship, endCruise, NaN, NaN, NaN, 41.522643, -70.673439, NaN, observer1, ar105-03, ar105-03-SE-20261209.1827.001, 20261209.1520, 2026/12/09 15:20:00, 2026-12-09T18:52:34+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/20</link>
+<description>
+</description>
+<pubDate>
+Wed, 09 Dec 2026 18:52:37 +0000</pubDate>
+</item>
+<item>
+<title>20261209.1455.001, CSTARS HZG radar, stop, NaN, NaN, NaN, 41.488290, -70.694987, NaN, observer1, ar105-03, ar105-03-SE-20261209.1455.001, 20261209.1455, 2026/12/09 14:55:35, 2026-12-09T14:55:37+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/19</link>
+<description>
+</description>
+<pubDate>
+Wed, 09 Dec 2026 14:55:39 +0000</pubDate>
+</item>
+<item>
+<title>20261209.1032.001, Kongsberg EM 712, stop, NaN, NaN, NaN, 41.475409, -70.730985, 22.6984, observer1, ar105-03, ar105-03-SE-20261209.1032.001, 20261209.1032, 2026/12/09 10:32:05, 2026-12-09T10:32:08+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/18</link>
+<description>
+</description>
+<pubDate>
+Wed, 09 Dec 2026 10:32:10 +0000</pubDate>
+</item>
+<item>
+<title>20261209.1031.001, UHDAS, stop, NaN, NaN, NaN, 41.475410, -70.730985, 22.7075, observer1, ar105-03, ar105-03-SE-20261209.1031.001, 20261209.1031, 2026/12/09 10:31:50, 2026-12-09T10:31:51+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/17</link>
+<description>
+</description>
+<pubDate>
+Wed, 09 Dec 2026 10:31:53 +0000</pubDate>
+</item>
+<item>
+<title>20261208.1103.001, Underway Science seawater, stop, NaN, NaN, NaN, NaN, NaN, NaN, observer1, shut off due to weather, ar105-03, ar105-03-SE-20261208.1103.001, 20261208.1310, 2026/12/08 13:10:00, 2026-12-08T11:03:26+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/16</link>
+<description>
+</description>
+<pubDate>
+Tue, 08 Dec 2026 11:03:28 +0000</pubDate>
+</item>
+<item>
+<title>20261207.2253.001, GO pCO2 8050, start, NaN, NaN, NaN, 42.223159, -67.599250, 229.427, observer1, ar105-03, ar105-03-SE-20261207.2253.001, 20261207.2253, 2026/12/07 22:53:20, 2026-12-07T22:53:22+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/15</link>
+<description>
+</description>
+<pubDate>
+Mon, 07 Dec 2026 22:53:26 +0000</pubDate>
+</item>
+<item>
+<title>20261207.2240.001, Kongsberg EM 712, start, NaN, NaN, NaN, 42.239848, -67.571006, 245.266, observer1, ar105-03, ar105-03-SE-20261207.2240.001, 20261207.2240, 2026/12/07 22:40:55, 2026-12-07T22:40:57+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/14</link>
+<description>
+</description>
+<pubDate>
+Mon, 07 Dec 2026 22:41:01 +0000</pubDate>
+</item>
+<item>
+<title>20261207.2236.001, UHDAS, start, NaN, NaN, NaN, 42.246434, -67.561357, NaN, observer1, ar105-03, ar105-03-SE-20261207.2236.001, 20261207.2236, 2026/12/07 22:36:35, 2026-12-07T22:36:36+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/13</link>
+<description>
+</description>
+<pubDate>
+Mon, 07 Dec 2026 22:36:40 +0000</pubDate>
+</item>
+<item>
+<title>20261202.1959.001, Underway Science seawater, stop, NaN, NaN, NaN, 44.707288, -75.487387, NaN, observer1, stopped for docking, ar105-03, ar105-03-SE-20261202.1959.001, 20261202.1959, 2026/12/02 19:59:45, 2026-12-02T19:59:45+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/12</link>
+<description>
+</description>
+<pubDate>
+Wed, 02 Dec 2026 19:59:49 +0000</pubDate>
+</item>
+<item>
+<title>20261129.1534.001, UHDAS, stop, NaN, NaN, NaN, 46.875242, -85.224967, NaN, observer1, entering canadian EEZ, ar105-03, ar105-03-SE-20261129.1534.001, 20261129.1534, 2026/11/29 15:34:27, 2026-11-29T15:34:31+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/11</link>
+<description>
+</description>
+<pubDate>
+Sun, 29 Nov 2026 15:34:34 +0000</pubDate>
+</item>
+<item>
+<title>20261129.1533.001, Kongsberg EM 712, stop, NaN, NaN, NaN, 46.875636, -85.226501, 25.9903, observer1, entering canadian EEZ, ar105-03, ar105-03-SE-20261129.1533.001, 20261129.1534, 2026/11/29 15:34:07, 2026-11-29T15:34:08+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/10</link>
+<description>
+</description>
+<pubDate>
+Sun, 29 Nov 2026 15:34:11 +0000</pubDate>
+</item>
+<item>
+<title>20261129.1533.001, Kongsberg SBP-29, stop, NaN, NaN, NaN, 46.876215, -85.228801, 25.1706, observer1, entering canadian EEZ, ar105-03, ar105-03-SE-20261129.1533.001, 20261129.1533, 2026/11/29 15:33:37, 2026-11-29T15:33:41+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/9</link>
+<description>
+</description>
+<pubDate>
+Sun, 29 Nov 2026 15:33:44 +0000</pubDate>
+</item>
+<item>
+<title>20261128.1619.001, GO pCO2 8050, start, NaN, NaN, NaN, 46.883614, -91.792441, 102.829, observer1, ar105-03, ar105-03-SE-20261128.1619.001, 20261128.1620, 2026/11/28 16:20:07, 2026-11-28T16:20:08+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/8</link>
+<description>
+</description>
+<pubDate>
+Sat, 28 Nov 2026 16:20:11 +0000</pubDate>
+</item>
+<item>
+<title>20261128.1619.001, Underway Science seawater, start, NaN, NaN, NaN, 46.883235, -91.793551, 102.586, observer1, ar105-03, ar105-03-SE-20261128.1619.001, 20261128.1619, 2026/11/28 16:19:52, 2026-11-28T16:19:52+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/7</link>
+<description>
+</description>
+<pubDate>
+Sat, 28 Nov 2026 16:19:55 +0000</pubDate>
+</item>
+<item>
+<title>20261128.1613.001, Valeport SVS, deploy, NaN, NaN, NaN, 46.873015, -91.822403, 94.2902, observer1, ar105-03, ar105-03-SE-20261128.1613.001, 20261128.1613, 2026/11/28 16:13:17, 2026-11-28T16:13:18+00:00, </title>
+<link>http://elog-dev:8026/ar105-03-SE/6</link>
+<description>
+</description>
+<pubDate>
+Sat, 28 Nov 2026 16:13:21 +0000</pubDate>
+</item>
+</channel>
+</rss>

@@ -35,4 +35,4 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["network: needs internet access to the NES-LTER API"]
+markers = ["network: needs internet access (the NES-LTER API, a live ELOG)"]
