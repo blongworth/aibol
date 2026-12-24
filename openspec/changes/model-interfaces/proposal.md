@@ -16,7 +16,7 @@ This change prepares the layer without changing a single prediction, so that the
 - A per-run sampling hook. Each model gets `start_run(rng)`, called once at the start of every simulated run (as-written runs and deadline runs alike). It returns the sampler that run uses for all its draws. The current models return a stateless sampler that consumes no random numbers, so the random stream and every prediction stay the same.
 - The simulator draws through the per-run samplers. The final transit home uses the same run's transit sampler, though it keeps its own random stream (`seed + 1`).
 - One model factory builds all three models from the config, the history, the current cruise's log and the time "now". `snapshot()` and `backtest_cruise()` both call it.
-- `TransitModel.summary()` returns the transit part of the model summary, and `runner.py` stops reading its internals. The `schedule.json` output stays byte-for-byte the same.
+- `TransitModel.summary()` returns the transit part of the model summary, and `runner.py` stops reading its internals. The `schedule.json` output keeps the same keys and values; within the `transit` object, `half_life_y` moves to the end, as in `tow_speed`.
 - No user-visible change: same predictions, intervals, notes, bases, `schedule.json`, CLI output and backtest numbers for the same inputs and seed. No config change and no new dependency.
 
 ## Capabilities

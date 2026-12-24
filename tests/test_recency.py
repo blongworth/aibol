@@ -183,6 +183,7 @@ def test_backtest_ages_history_from_the_replay_time(monkeypatch):
 
     from aibol.events.normalize import Normalizer
     from aibol.events.track import Track
+    from aibol.model import factory
     from aibol.predict import backtest
     from aibol.sources.stations import StationTable
 
@@ -193,7 +194,7 @@ def test_backtest_ages_history_from_the_replay_time(monkeypatch):
             super().__init__(*a, **k)
             seen.append(a[7])
 
-    monkeypatch.setattr(backtest, "TransitModel", Recording)
+    monkeypatch.setattr(factory, "TransitModel", Recording)  # where the models are built
     history = {
         "en712": log(datetime(2024, 1, 25, tzinfo=UTC)),
         "en760": log(datetime(2026, 1, 1, tzinfo=UTC)),

@@ -8,6 +8,13 @@ in transit) and steps through the pending rows of the events list in order:
 Durations and leg speeds are drawn from the models. The point estimate of each
 time is the median over runs; P10 and P90 bound the interval.
 
+Each run begins with `start_run` (model/base.py): durations, transit and tows,
+in that order, on the run's main stream. Every draw of the run, the leg home
+included, goes through the samplers it returns, so a model can hold state for
+one run (a cruise effect) that all of that run's draws share. The leg home keeps
+its own stream (seed + 1); the deadline runs (seed + 2) start their own runs.
+The current models have no per-run state and draw nothing in `start_run`.
+
 A tow (a row whose activity is `tow: true`) is the visit's last row. It takes
 deployment allowance + time in the water + recovery allowance, in place of the
 station overhead (and of the approach when the visit is only the tow). Its time
@@ -35,9 +42,15 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from aibol.geo import along, distance_nm
-from aibol.model.durations import Basis, DurationModel
-from aibol.model.tows import TowSpeedModel
-from aibol.model.transit import TransitModel
+from aibol.model.base import (
+    DurationModelLike,
+    RunModels,
+    TowModelLike,
+    TowRun,
+    TransitModelLike,
+    start_run,
+)
+from aibol.model.durations import Basis
 from aibol.plan.models import Plan, PlanRow
 
 Kind = Literal["arrive", "activity", "depart", "cruise-start", "cruise-end"]
@@ -109,7 +122,7 @@ class DeadlineRuns:
         return len(self.arrive)
 
 
-def tow_basis(row: PlanRow, tows: TowSpeedModel | None) -> Basis:
+def tow_basis(row: PlanRow, tows: TowModelLike | None) -> Basis:
     """The weakest of the end conditions that can be used."""
     bases: list[Basis] = []
     if row.end_station and tows is not None and tows.has_history:
@@ -126,7 +139,8 @@ def tow_basis(row: PlanRow, tows: TowSpeedModel | None) -> Basis:
 def _tow_run(
     rng: random.Random,
     row: PlanRow,
-    tows: TowSpeedModel | None,
+    tows: TowModelLike | None,
+    tow_run: TowRun | None,
     now: datetime,
     in_water: float,
     from_lat: float,
@@ -141,7 +155,7 @@ def _tow_run(
     (from_lat, from_lon) is the ship's position now.
     """
     limits: list[tuple[float, EndCondition]] = []
-    speed = tows.draw(rng) if tows is not None and tows.has_history else None
+    speed = tow_run.draw(rng) if tows is not None and tows.has_history else None
     dist = None
     if row.end_station:
         dist = distance_nm(from_lat, from_lon, row.end_lat, row.end_lon)
@@ -193,14 +207,14 @@ def summarize(values: list[float], now: datetime) -> tuple[datetime, datetime, d
 def simulate(
     plan: Plan,
     start: StartState,
-    durations: DurationModel,
-    transit: TransitModel,
+    durations: DurationModelLike,
+    transit: TransitModelLike,
     radius_nm: float = 1.0,
     n_runs: int = 2000,
     seed: int = 42,
     manual_full_h: float = 12.0,
     manual_zero_h: float = 2.0,
-    tows: TowSpeedModel | None = None,
+    tows: TowModelLike | None = None,
 ) -> list[PredEvent]:
     # Pending rows, grouped into visits in list order.
     visits: list[tuple[str, float, float, list[PlanRow]]] = []
@@ -293,7 +307,7 @@ def simulate(
         cruise_end = PredEvent("cruise-end", "cruise-end", arr.station, None, arr)
         cruise_end.start_basis = cruise_end.end_basis = weakest(running, tb)
 
-    def walk(rng, i, t, lat, lon, on_circle, record, first):
+    def walk(rng, run: RunModels, i, t, lat, lon, on_circle, record, first):
         """One visit of one run from (t, lat, lon). `record` writes the times to the events."""
         slat, slon, arrive, steps, depart = plan_steps[i]
         if arrive is not None:
@@ -302,7 +316,7 @@ def simulate(
             else:
                 gap = 2 * radius_nm if on_circle else radius_nm
                 d = max(0.0, distance_nm(lat, lon, slat, slon) - gap)
-                draw = transit.leg(rng, d, start.sog_kn, active=(first and not in_port))
+                draw = run.transit.leg(rng, d, start.sog_kn, active=(first and not in_port))
                 leg_min = draw.minutes
                 if record and draw.note and draw.note not in arrive.notes:
                     arrive.notes.append(draw.note)
@@ -311,7 +325,7 @@ def simulate(
                 arrive.starts.append(t)
                 arrive.ends.append(t)
             if not (len(steps) == 1 and steps[0][0].tow):
-                t += approach.draw(rng)
+                t += run.durations.draw(approach, rng)
         end_lat, end_lon, end_on_circle = slat, slon, True
         for r, ev, est in steps:
             running_now = r.state == "in_progress" and r.actual_start is not None
@@ -327,45 +341,48 @@ def simulate(
                         ev.weights.append(w if later else 0.0)
             if r.tow:
                 t, end_lat, end_lon, ended_by = _step_tow(
-                    rng, r, ev, tows, start, s, slat, slon, record
+                    rng, r, ev, tows, run.tows, start, s, slat, slon, record
                 )
                 end_on_circle = ended_by == "station" or not r.end_station
                 continue
             if running_now:
                 elapsed = (start.now - r.actual_start).total_seconds() / 60
                 s = -elapsed
-                dur = elapsed + est.draw_remaining(rng, elapsed)
+                dur = elapsed + run.durations.draw_remaining(est, rng, elapsed)
             else:
-                dur = est.draw(rng) if r.blocking else 0.0
+                dur = run.durations.draw(est, rng) if r.blocking else 0.0
             if record:
                 ev.starts.append(s)
                 ev.ends.append(s + dur)
             if r.blocking:
                 t = max(t, s + dur)
         if arrive is not None and not steps[-1][0].tow:
-            t += overhead.draw(rng)  # gaps and time after the last activity
+            t += run.durations.draw(overhead, rng)  # gaps and time after the last activity
         if record:
             depart.starts.append(t)
             depart.ends.append(t)
         return t, end_lat, end_lon, end_on_circle
 
-    def home(rng, lat, lon, on_circle, active):
+    def home(rng, run: RunModels, lat, lon, on_circle, active):
         """The transit back to port, ending at its circle: (minutes, note)."""
         if lat is None or lon is None:
             return 0.0, ""
         gap = 2 * radius_nm if on_circle else radius_nm
         d = max(0.0, distance_nm(lat, lon, arr.lat, arr.lon) - gap)
-        draw = transit.leg(rng, d, start.sog_kn, active=active)
+        draw = run.transit.leg(rng, d, start.sog_kn, active=active)
         return draw.minutes, draw.note
 
     rng = random.Random(seed)
     rng_end = random.Random(seed + 1)  # own draws: an Arrive row leaves the rest unchanged
     for _ in range(n_runs):
+        run = start_run(rng, durations, transit, tows)
         t, lat, lon, on_circle = t0, lat0, lon0, False
         for i in range(len(plan_steps)):
-            t, lat, lon, on_circle = walk(rng, i, t, lat, lon, on_circle, True, i == 0)
+            t, lat, lon, on_circle = walk(rng, run, i, t, lat, lon, on_circle, True, i == 0)
         if cruise_end is not None:
-            leg_min, note = home(rng_end, lat, lon, on_circle, not plan_steps and not in_port)
+            # The run's own samplers (a per-run effect applies here too), on its own stream.
+            active = not plan_steps and not in_port
+            leg_min, note = home(rng_end, run, lat, lon, on_circle, active)
             t += leg_min
             if note and note not in cruise_end.notes:
                 cruise_end.notes.append(note)
@@ -377,13 +394,14 @@ def simulate(
         dl.done = [0] * len(plan_steps)
         rng_dl = random.Random(seed + 2)  # own draws: the as-written runs are unchanged
         for _ in range(n_runs):
+            run = start_run(rng_dl, durations, transit, tows)  # its own per-run state
             t, lat, lon, on_circle = t0, lat0, lon0, False
             first = True
-            h, _ = home(rng_dl, lat, lon, on_circle, not in_port)  # going to port now
+            h, _ = home(rng_dl, run, lat, lon, on_circle, not in_port)  # going to port now
             earliest = t + h
             for i in range(len(plan_steps)):
-                nt, nlat, nlon, noc = walk(rng_dl, i, t, lat, lon, on_circle, False, first)
-                nh, _ = home(rng_dl, nlat, nlon, noc, False)
+                nt, nlat, nlon, noc = walk(rng_dl, run, i, t, lat, lon, on_circle, False, first)
+                nh, _ = home(rng_dl, run, nlat, nlon, noc, False)
                 if keep[i] or nt + nh <= dl.planned_min:
                     t, lat, lon, on_circle, h, first = nt, nlat, nlon, noc, nh, False
                     dl.done[i] += 1
@@ -417,7 +435,8 @@ def _step_tow(
     rng: random.Random,
     r: PlanRow,
     ev: PredEvent,
-    tows: TowSpeedModel | None,
+    tows: TowModelLike | None,
+    tow_run: TowRun | None,
     start: StartState,
     s: float,
     slat: float,
@@ -433,13 +452,13 @@ def _step_tow(
         elapsed = (start.now - r.actual_start).total_seconds() / 60
         here = (start.ship_lat, start.ship_lon) if start.ship_lat is not None else (slat, slon)
         water, ended_by, covered, lat, lon, late = _tow_run(
-            rng, r, tows, start.now, -elapsed, *here, elapsed=elapsed
+            rng, r, tows, tow_run, start.now, -elapsed, *here, elapsed=elapsed
         )
         s, end = -elapsed - r.deploy_min, water + r.recover_min
     else:
         in_water = s + r.deploy_min
         water, ended_by, covered, lat, lon, late = _tow_run(
-            rng, r, tows, start.now, in_water, slat, slon
+            rng, r, tows, tow_run, start.now, in_water, slat, slon
         )
         end = in_water + water + r.recover_min
     if not record:

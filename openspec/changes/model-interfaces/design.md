@@ -48,7 +48,7 @@ Two places build the models, with the same arguments: `runner.py` `snapshot()` (
 Each model gets `start_run(rng)`, which returns a per-run sampler. The simulator calls it once per run and does every draw of that run through the samplers:
 
 ```python
-run = RunModels(durations.start_run(rng), transit.start_run(rng), tows.start_run(rng) if tows else None)
+run = start_run(rng, durations, transit, tows)  # model/base.py: RunModels(durations, transit, tows)
 ```
 
 The samplers have these methods:

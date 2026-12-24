@@ -24,10 +24,9 @@ from aibol.events.visits import (
     transit_legs,
 )
 from aibol.history import load_history
-from aibol.model.durations import DurationModel
-from aibol.model.recency import cruise_starts, recency_weights
-from aibol.model.tows import TowSpeedModel
-from aibol.model.transit import TransitModel
+from aibol.model.base import DurationModelLike, TowModelLike, TransitModelLike
+from aibol.model.factory import ModelInputs, build_models
+from aibol.model.recency import cruise_starts
 from aibol.plan.load import PlanWatcher, apply_status
 from aibol.plan.models import Plan
 from aibol.plan.store import PlanStore
@@ -45,10 +44,10 @@ class Snapshot:
     now: datetime
     log: CruiseLog
     current: CurrentStatus
-    durations: DurationModel
-    transit: TransitModel
+    durations: DurationModelLike
+    transit: TransitModelLike
     ship: ShipState  # position and speed the prediction starts from
-    tows: TowSpeedModel
+    tows: TowModelLike
 
 
 def _say(msg: str) -> None:
@@ -148,38 +147,22 @@ class Runner:
         evs = self.events.events if self.events is not None else []
         log = process_cruise(evs, self.names, self.stations, ship.track, th.station_radius_nm)
         cur = current_status(log, self.stations, ship.lat, ship.lon, th.station_radius_nm)
-        durations = DurationModel(
-            self.hist_acts,
-            log.activities,
-            th.min_samples,
-            cfg.model.current_weight,
-            cfg.model.max_duration_min,
-            self.hist_visits,
-            log.visits,
-        )
-        weights = recency_weights(self.cruise_starts, now, cfg.model.recency_half_life_y)
-        transit = TransitModel(
-            self.hist_legs,
-            transit_legs(
-                log.visits, self.stations, th.station_radius_nm, activities=log.activities
+        m = build_models(
+            cfg,
+            ModelInputs(
+                self.hist_acts,
+                self.hist_visits,
+                self.hist_legs,
+                self.cruise_starts,
+                log.activities,
+                log.visits,
+                transit_legs(
+                    log.visits, self.stations, th.station_radius_nm, activities=log.activities
+                ),
             ),
-            th.min_samples,
-            cfg.model.current_transit_weight,
-            cfg.model.default_transit_kn,
-            th.stopped_kn,
-            th.max_speed_kn,
-            weights,
+            now,
         )
-        tows = TowSpeedModel.build(
-            self.hist_acts,
-            log.activities,
-            th.min_samples,
-            cfg.model.current_transit_weight,
-            th.tow_speed_min_kn,
-            th.tow_speed_max_kn,
-            weights,
-        )
-        return Snapshot(now, log, cur, durations, transit, ship, tows)
+        return Snapshot(now, log, cur, m.durations, m.transit, ship, m.tows)
 
     def _schedule(self, plan: Plan | None, plan_errors: list[str], snap: Snapshot) -> dict:
         cfg, th = self.cfg, self.cfg.thresholds
@@ -293,7 +276,7 @@ class Runner:
             "status": s.status,
         }
 
-    def _notes(self, log: CruiseLog, durations: DurationModel, tows: TowSpeedModel) -> list[str]:
+    def _notes(self, log: CruiseLog, durations: DurationModelLike, tows: TowModelLike) -> list[str]:
         notes = list(self.notes_static)
         for f in self.ship.state.flagged[-5:]:
             notes.append(f"position fix at {iso(f.fix.time)} ignored: {f.reason}")
@@ -313,7 +296,7 @@ class Runner:
         return notes
 
     def _model_summary(
-        self, plan, durations: DurationModel, transit: TransitModel, tows: TowSpeedModel
+        self, plan, durations: DurationModelLike, transit: TransitModelLike, tows: TowModelLike
     ) -> dict:
         acts = sorted({r.activity for r in plan.rows if r.blocking}) if plan else []
         planned = {r.activity: r.duration_min for r in plan.rows if r.duration_min} if plan else {}
@@ -324,14 +307,8 @@ class Runner:
             "approach": durations.approach().summary(),
             "overhead": durations.overhead().summary(),
             "transit": {
-                "legs": len(transit.speeds),
-                "legs_current_cruise": transit.n_current,
-                "median_kn": round(transit.median_kn, 2),
-                "basis": "history" if transit.has_history else "plan-based",
-                "legs_with_tow_left_out": transit.n_tow_legs,
+                **transit.summary(),
                 "half_life_y": self.cfg.model.recency_half_life_y,
-                "n_eff_past": round(transit.n_eff_past, 1),
-                "current_share": round(transit.current_share, 2),
             },
             "tow_speed": {
                 **tows.summary(),
