@@ -295,6 +295,13 @@ class Runner:
                 notes.append(f"{x.activity} tow {iso(x.start)}: speed not used ({x.reason})")
         return notes
 
+    def _location_weights(self) -> dict:
+        """Station and leg weighting, shown only when one of them is on."""
+        m = self.cfg.model
+        if m.station_weight == 1 and m.leg_weight == 1:
+            return {}
+        return {"station_weight": m.station_weight, "leg_weight": m.leg_weight}
+
     def _model_summary(
         self, plan, durations: DurationModelLike, transit: TransitModelLike, tows: TowModelLike
     ) -> dict:
@@ -303,6 +310,7 @@ class Runner:
         return {
             "min_samples": self.cfg.thresholds.min_samples,
             "vessel": self.cfg.current_vessel,
+            **self._location_weights(),
             "activities": [durations.estimate(a, planned.get(a)).summary() for a in acts],
             "approach": durations.approach().summary(),
             "overhead": durations.overhead().summary(),

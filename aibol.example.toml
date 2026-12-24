@@ -45,6 +45,8 @@ recency_half_life_y = 1   # past cruises' transit legs and tows count half as mu
 current_transit_weight = 10  # this cruise's transit legs and tows (durations: current_weight = 3)
 manual_full_h = 12        # expected starts entered by users count fully this far ahead ...
 manual_zero_h = 2         # ... and not at all this close (the model takes over)
+station_weight = 1        # durations logged at the activity's own station count this much more (1: off)
+leg_weight = 1            # transit legs between the same two stations count this much more (1: off)
 
 [display]
 timezone = "America/New_York"

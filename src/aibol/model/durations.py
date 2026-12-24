@@ -44,6 +44,7 @@ class Sample:
     current: bool
     end_kind: str  # logged | inferred
     cruise: str | None = None
+    station: str | None = None
 
 
 @dataclass
@@ -154,8 +155,10 @@ class DurationModel:
         max_duration_min: float = 600.0,
         history_visits: list[Visit] | None = None,
         current_visits: list[Visit] | None = None,
+        station_weight: float = 1.0,
     ):
         self.min_samples = min_samples
+        self.station_weight = station_weight
         self.current_weight = current_weight
         self.max_duration_min = max_duration_min
         self.samples: dict[str, list[Sample]] = {}
@@ -171,10 +174,10 @@ class DurationModel:
                 cruise = v.activities[0].cruise
                 approach = min(a, o)
                 self.samples.setdefault(APPROACH, []).append(
-                    Sample(approach, is_current, "inferred", cruise)
+                    Sample(approach, is_current, "inferred", cruise, v.station)
                 )
                 self.samples.setdefault(OVERHEAD, []).append(
-                    Sample(o - approach, is_current, "inferred", cruise)
+                    Sample(o - approach, is_current, "inferred", cruise, v.station)
                 )
 
     def _add_activity(self, a: Activity, current: bool) -> None:
@@ -190,10 +193,12 @@ class DurationModel:
             self.excluded.append(Excluded(a.activity, a.cruise, a.start, a.end, m, reason))
             return
         self.samples.setdefault(a.activity, []).append(
-            Sample(m, current, a.end_kind or "logged", a.cruise)
+            Sample(m, current, a.end_kind or "logged", a.cruise, a.station)
         )
 
-    def estimate(self, activity: str, planned_min: float | None = None) -> Estimate:
+    def estimate(
+        self, activity: str, planned_min: float | None = None, station: str | None = None
+    ) -> Estimate:
         ss = self.samples.get(activity, [])
         hist_only = [s.minutes for s in ss if not s.current]
         common = dict(
@@ -207,13 +212,12 @@ class DurationModel:
             ),
         )
         if len(ss) >= self.min_samples:
-            return Estimate(
-                activity,
-                "history",
-                [s.minutes for s in ss],
-                [self.current_weight if s.current else 1.0 for s in ss],
-                **common,
-            )
+            weights = [self.current_weight if s.current else 1.0 for s in ss]
+            if station is not None and self.station_weight != 1.0:
+                k = self.station_weight
+                pairs = zip(weights, ss, strict=True)
+                weights = [w * k if s.station == station else w for w, s in pairs]
+            return Estimate(activity, "history", [s.minutes for s in ss], weights, **common)
         if planned_min:
             return Estimate(activity, "plan-based", **common)
         return Estimate(activity, "no-estimate", **common)

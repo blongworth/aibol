@@ -10,6 +10,10 @@ say) draws it there, from the run's main stream, and its sampler applies it to
 every draw in the run. The current models have no such state: their samplers are
 made once, consume no random numbers in `start_run`, and delegate to the
 model's own draw methods, so predictions are what they were before samplers.
+
+Models also receive where things happen: `estimate` gets the activity's station
+and each leg its from and to stations (None when unknown, e.g. a leg that starts
+mid-transit). A model may use them or ignore them.
 """
 
 from __future__ import annotations
@@ -42,6 +46,8 @@ class TransitRun(Protocol):
         distance_nm: float,
         current_sog_kn: float | None = None,
         active: bool = False,
+        from_station: str | None = None,
+        to_station: str | None = None,
     ) -> LegDraw: ...
 
 
@@ -56,7 +62,9 @@ class TowRun(Protocol):
 class DurationModelLike(Protocol):
     excluded: list[Excluded]
 
-    def estimate(self, activity: str, planned_min: float | None = None) -> Estimate: ...
+    def estimate(
+        self, activity: str, planned_min: float | None = None, station: str | None = None
+    ) -> Estimate: ...
 
     def approach(self) -> Estimate: ...
 

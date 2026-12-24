@@ -79,3 +79,9 @@ def test_example_elog_block_is_valid_when_uncommented(tmp_path: Path):
     e = load_config(f).sources.elog
     assert (e.kind, e.logbook, e.timezone) == ("psi", "ar105-03-SE", "UTC")
     assert e.fields == {"time": ["dateTime8601", "Date"], "instrument": "Instrument"}
+
+
+def test_example_config_loads_with_location_weights_off():
+    example = Path(__file__).parent.parent / "aibol.example.toml"
+    m = load_config(example).model
+    assert m.station_weight == 1 and m.leg_weight == 1

@@ -241,8 +241,8 @@ class CruiseEffectTransit:
         base = self.base
 
         class Run:
-            def leg(self, rng, distance_nm, current_sog_kn=None, active=False):
-                d = base.leg(rng, distance_nm, current_sog_kn, active)
+            def leg(self, rng, distance_nm, current_sog_kn=None, active=False, **stations):
+                d = base.leg(rng, distance_nm, current_sog_kn, active, **stations)
                 return LegDraw(d.minutes / factor, d.basis, d.note)
 
         return Run()

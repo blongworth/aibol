@@ -444,6 +444,9 @@ uv run aibol -C ~/aibol-data/cruises/ar110 accuracy   # predicted vs actual star
   (`n_eff_past`) and this cruise's share of the weight. `aibol backtest <cruise>`
   ages history from the replay time. `vessel` is shown there too but no longer
   changes predictions; an old `vessel_weight` setting is ignored with a warning.
+- Station and leg weighting are off by default. `station_weight` under `[model]` makes durations logged at the activity's own station count that much more, since a CTD at L11 takes about twice as long as one at MVCO. `leg_weight` makes past legs between the same two stations count that much more.
+  - In backtests (December 2026) the gain grew with the weight: at 50, median error fell about 6% on the 2025–26 cruises. With only 8 cruises that is not yet confirmed (the held-out CRPS interval included 0), so they stay off by default. Re-check after each cruise with `aibol evaluate --holdout-since 2025-01-01` ("Evaluating model changes").
+  - When either is on, `schedule.json` (`model`) and `aibol run --once` show both.
 - The range is P10–P90: in about 8 of 10 cases the event should start inside it.
 - The page shows event times, ranges and countdowns rounded to the nearest 5
   minutes (`round_min` under `[display]`; 1 shows exact minutes). The clock and
@@ -481,6 +484,30 @@ The weight shown is the average over the simulated runs. Change the 12 h and
 uv run pytest
 uv run ruff check . && uv run ruff format .
 ```
+
+### Evaluating model changes
+
+Judge a change to the model on past cruises before it sails. Run these from a cruise folder (they read its `aibol.toml` and the history cache):
+
+```sh
+aibol model-diagnostics                       # how transit speed and durations vary
+aibol evaluate --variant station=model.station_weight=20,model.leg_weight=20
+aibol evaluate --holdout-since 2025-01-01 --variant k20=model.station_weight=20 --out eval
+```
+
+`aibol evaluate` replays every cached cruise, or only the ones named, through the same loop as `aibol backtest`.
+- **How it replays:** every 4 h by default (`--every-h`), with 200 runs per prediction (`--runs`). Only data known at each replay time is used. Replays run in parallel on all cores (`--jobs`).
+- **Variants:** each `--variant NAME=section.setting=value,...` overrides `[model]` or `[thresholds]` settings, and is compared with the base settings on exactly the same predictions.
+- **What it reports,** for each variant, overall and by lead time:
+  - **|err| P50:** median absolute error of the median prediction, in minutes. **err P50:** median signed error; positive means predicted too late.
+  - **CRPS:** how far the whole predicted distribution is from what happened, in minutes; lower is better. It rewards both accuracy and honest ranges, and equals the absolute error for a single-valued prediction.
+  - **cover:** the share of history-based predictions whose P10–P90 range held the actual start (ideally 0.80).
+  - **PIT < 0.1 and PIT > 0.9:** the share of actual starts earlier than 90% of runs, and later than 90% of runs (ideally 0.10 each). Higher values mean the ranges are too narrow on that side.
+- **Against base:** the mean CRPS difference, with a 90% interval from a bootstrap that resamples whole cruises, and how many cruises improved. A difference whose interval excludes 0 is unlikely to be noise.
+- **Held out:** `--holdout-since DATE` reports cruises starting before DATE and from DATE separately. Choose settings on the first block and judge them only on the second. Settings tuned and scored on the same cruises look better than they are.
+- **Saved predictions:** `--out DIR` writes `DIR/<variant>.parquet`, one row per scored prediction (cruise, replay time, activity, station, lead, P10/P50/P90, error, PIT, CRPS), for your own analysis.
+
+A model that needs new code is compared the same way: add a setting that selects it in `build_models()`, then evaluate that setting as a variant.
 
 ### The model layer
 

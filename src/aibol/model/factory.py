@@ -49,6 +49,7 @@ def build_models(cfg: Config, inputs: ModelInputs, now: datetime) -> Models:
         m.max_duration_min,
         inputs.hist_visits,
         inputs.visits,
+        m.station_weight,
     )
     weights = recency_weights(inputs.cruise_starts, now, m.recency_half_life_y)
     transit = TransitModel(
@@ -60,6 +61,7 @@ def build_models(cfg: Config, inputs: ModelInputs, now: datetime) -> Models:
         th.stopped_kn,
         th.max_speed_kn,
         weights,
+        m.leg_weight,
     )
     tows = TowSpeedModel.build(
         inputs.hist_activities,
