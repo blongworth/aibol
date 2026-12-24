@@ -171,13 +171,6 @@ When the Arrive row has a planned arrival, the system SHALL report whether the p
 - **WHEN** the predicted cruise end is 10:00 with 5% of runs after the planned 12:00
 - **THEN** the cruise end is not flagged late, and the late share 0.05 is still reported
 
-### Requirement: Backtest on the replayed cruise's vessel
-`aibol backtest <cruise>` SHALL treat the replayed cruise's vessel, taken from its cruise id, as the current vessel when it chooses and weights history. It SHALL NOT use the `vessel` setting for this.
-
-#### Scenario: Replaying an Endeavor cruise from an Armstrong folder
-- **WHEN** `aibol backtest en727` runs in a cruise folder whose settings say `vessel = "ar"`
-- **THEN** the replay prefers Endeavor history
-
 ### Requirement: Port arrival as a deadline
 When the events list has a pending Arrive row with a planned arrival, the system SHALL also simulate the cruise with that arrival as a deadline. It SHALL do so without changing the events list or the predictions that assume the plan as written.
 
@@ -217,3 +210,14 @@ The deadline prediction SHALL report the median time the ship starts its final t
 #### Scenario: Deadline cannot be met
 - **WHEN** the transit straight to port from the ship's position would arrive after the planned arrival
 - **THEN** the deadline prediction says the planned arrival cannot be met even by going straight to port
+
+### Requirement: Backtest ages history from the replay time
+`aibol backtest <cruise>` SHALL measure each past cruise's age from the replay time, not from the current date, when it weights transit and tow speed history. Cruises other than the replayed one SHALL be used as history whether they started before or after it. A cruise starting after the replay time SHALL get age 0.
+
+#### Scenario: Replaying a 2024 cruise
+- **WHEN** `aibol backtest en712` replays February 2024 with a 1-year half-life
+- **THEN** a cruise from February 2023 is weighted about 0.5, the same as a live prediction would have weighted it then
+
+#### Scenario: Later cruise in a replay
+- **WHEN** the replay time is before a past cruise's start
+- **THEN** that cruise's samples are weighted 1
