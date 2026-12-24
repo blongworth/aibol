@@ -23,7 +23,7 @@
 <main id="schedule" class="view sched" hidden>
   <header class="s-head">
     <h1 id="s-title">Cruise schedule</h1>
-    <nav><a href="#display">Large-print display</a> · <a href="#edit">Edit events</a></nav>
+    <nav><a href="#display">Large-print display</a> · <a href="#edit">Edit events</a> · <a href="#about">About</a></nav>
   </header>
   <div id="s-warn" class="s-warn" hidden></div>
   <section class="s-status" aria-label="Ship and data status">
@@ -49,7 +49,7 @@
 <main id="edit" class="view sched edit" hidden>
   <header class="s-head">
     <h1>Edit upcoming events</h1>
-    <nav><a href="#schedule">Full schedule</a> · <a href="#display">Large-print display</a></nav>
+    <nav><a href="#schedule">Full schedule</a> · <a href="#display">Large-print display</a> · <a href="#about">About</a></nav>
   </header>
   <p class="e-help">One row per activity, in the order planned; consecutive rows at the same station are one visit.
     Drag <b>⠿</b> on a station to move it with its events, or on an event to move it (into another station's group
@@ -88,6 +88,53 @@
       <button type="button" data-choice="stay">Keep editing</button>
     </div>
   </dialog>
+</main>
+<main id="about" class="view sched about" hidden>
+  <header class="s-head">
+    <h1>About this schedule</h1>
+    <nav><a href="#schedule">Full schedule</a> · <a href="#display">Large-print display</a> · <a href="#edit">Edit events</a></nav>
+  </header>
+  <p>This page predicts when the upcoming stations and activities of this research cruise will happen.
+    It is made aboard by <b>aibol</b> and served on the ship's network, so it works without internet.</p>
+
+  <h2>Where the times come from</h2>
+  <ul>
+    <li><b>The upcoming events list</b>, kept up to date by the science party in the <a href="#edit">edit view</a>.</li>
+    <li><b>The ship's position and speed</b>, from the ship's GPS.</li>
+    <li><b>The event log</b>, to see which activities are done or under way.</li>
+    <li><b>Past cruises</b>: how long each activity and transit took before.</li>
+  </ul>
+  <p>Every few minutes the rest of the list is simulated 2000 times. Each run draws activity durations and
+    transit speeds from past cruises, with this cruise's own completed work counting more. The time shown is the
+    middle of those runs.</p>
+
+  <h2>Reading the times</h2>
+  <dl class="a-terms">
+    <dt>Range (P10–P90)</dt><dd>In about 8 of 10 cases the event should start inside it. Ranges widen the
+      further ahead an event is.</dd>
+    <dt>plan-based</dt><dd>Something before this event has too little history, so the planned duration was used.
+      No range is shown.</dd>
+    <dt>no estimate</dt><dd>No history and no planned duration; it was counted as 0 minutes.</dd>
+    <dt>stale data</dt><dd>The ship position or event log has not updated recently. Ranges are hidden until it
+      recovers.</dd>
+    <dt>manual N%</dt><dd>Moved by an expected start someone entered in the edit view. Far ahead the entered time
+      is used as given; the model takes over as the event gets close.</dd>
+    <dt>Fits</dt><dd>When the cruise has a planned arrival, the share of runs that can still do this event and make
+      it in on time.</dd>
+  </dl>
+  <p>Times are rounded to 5 minutes. Done and skipped events are greyed out.</p>
+
+  <h2>The views</h2>
+  <ul>
+    <li><a href="#display">Large-print display</a>: the next few events, sized to read from across the lab on a
+      wall screen. Add <code>?n=5</code> to the address to show five.</li>
+    <li><a href="#schedule">Full schedule</a>: every event with local and UTC times, ranges, and the state of each
+      data source.</li>
+    <li><a href="#edit">Edit events</a>: change the upcoming list. One person edits at a time; changes are a draft,
+      with their own predictions, until published.</li>
+  </ul>
+  <p class="a-small">Light or dark follows your system setting; the large-print display is always dark.
+    Source code: github.com/blongworth/aibol.</p>
 </main>
 <script src="app.js"></script>
 <script src="edit.js"></script>
