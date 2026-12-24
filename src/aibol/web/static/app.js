@@ -3,6 +3,7 @@
 //   #display?n=5    same, with N set for this screen
 //   #schedule       full table of every event
 //   #edit           edit the upcoming events list (edit.js)
+//   #about          what the page is and how to read it (static text)
 "use strict";
 
 const DATA_URL = "schedule.json";
@@ -17,7 +18,7 @@ function parseHash() {
   const raw = location.hash.replace(/^#/, "");
   const [view, query] = raw.split("?");
   const params = new URLSearchParams(query || "");
-  return { view: ["schedule", "edit"].includes(view) ? view : "display", params };
+  return { view: ["schedule", "edit", "about"].includes(view) ? view : "display", params };
 }
 
 function displayCount() {
@@ -435,9 +436,10 @@ function render() {
   document.getElementById("display").hidden = view !== "display";
   document.getElementById("schedule").hidden = view !== "schedule";
   document.getElementById("edit").hidden = view !== "edit";
+  document.getElementById("about").hidden = view !== "about";
   if (view === "display") renderDisplay();
   else if (view === "schedule") renderSchedule();
-  else renderEdit(false);
+  else if (view === "edit") renderEdit(false);
 }
 
 // Switching views. Leaving the edit view with unpublished changes asks first (edit.js).
