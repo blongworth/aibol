@@ -40,6 +40,7 @@ class TransitModel:
         stopped_kn: float = 1.0,
         max_speed_kn: float = 20.0,
         cruise_weights: dict[str, float] | None = None,
+        leg_weight: float = 1.0,
     ):
         self.n_tow_legs = sum(lg.during_tow for lg in [*history, *current])
         history = [lg for lg in history if not lg.during_tow]
@@ -48,6 +49,9 @@ class TransitModel:
         legs = [(lg, c) for lg, c in legs if 0.5 <= lg.speed_kn <= max_speed_kn]
         cw = cruise_weights or {}
         self.speeds = [lg.speed_kn for lg, _ in legs]
+        self.keys = [(lg.from_station, lg.to_station) for lg, _ in legs]
+        self.leg_weight = leg_weight
+        self._by_leg: dict[tuple[str, str], tuple[list[float], float] | None] = {}
         self.weights = [current_weight if c else cw.get(lg.cruise, 1.0) for lg, c in legs]
         self.n_current = sum(c for _, c in legs)
         past = [w for w, (_, c) in zip(self.weights, legs, strict=True) if not c]
@@ -88,12 +92,32 @@ class TransitModel:
     def _draw_speed(self, rng: random.Random) -> float:
         return rng.choices(self.speeds, self.weights)[0]
 
+    def leg_weights(
+        self, from_station: str | None, to_station: str | None
+    ) -> tuple[list[float], float] | None:
+        """Weights with this leg's own past legs counting `leg_weight` times, and their median.
+
+        None when nothing changes: weighting off, a station unknown, or no such legs.
+        """
+        if self.leg_weight == 1.0 or from_station is None or to_station is None:
+            return None
+        key = (from_station, to_station)
+        if key not in self._by_leg:
+            k = self.leg_weight
+            pairs = zip(self.weights, self.keys, strict=True)
+            w = [x * k if kk == key else x for x, kk in pairs]
+            hit = key in self.keys and self.has_history
+            self._by_leg[key] = (w, weighted_quantile(self.speeds, w, 0.5)) if hit else None
+        return self._by_leg[key]
+
     def leg(
         self,
         rng: random.Random,
         distance_nm: float,
         current_sog_kn: float | None = None,
         active: bool = False,
+        from_station: str | None = None,
+        to_station: str | None = None,
     ) -> LegDraw:
         """Draw the time for one leg.
 
@@ -103,6 +127,10 @@ class TransitModel:
         transit (below the 25th percentile of leg speeds, e.g. while towing or
         recovering gear), its current speed says little about the rest of the
         leg, so the distribution is used.
+
+        With `leg_weight` above 1 and both stations known, past legs between the
+        same two stations count that much more, and the leg in progress scales
+        relative to the median of that weighted distribution.
         """
         if distance_nm <= 0:
             return LegDraw(0.0, "history" if self.has_history else "plan-based")
@@ -114,9 +142,13 @@ class TransitModel:
             else:
                 note = "ship is slower than a typical transit; using typical transit speed"
         if self.has_history:
-            speed = self._draw_speed(rng)
+            by_leg = self.leg_weights(from_station, to_station)
+            if by_leg is None:
+                speed, median = self._draw_speed(rng), self.median_kn
+            else:
+                speed, median = rng.choices(self.speeds, by_leg[0])[0], by_leg[1]
             if active and moving:
-                speed *= current_sog_kn / self.median_kn
+                speed *= current_sog_kn / median
             return LegDraw(transit_minutes(distance_nm, speed), "history", note)
         speed = current_sog_kn if (active and moving) else self.default_kn
         return LegDraw(transit_minutes(distance_nm, speed), "plan-based", note)

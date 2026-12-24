@@ -145,6 +145,10 @@ class Model(_Section):
     current_transit_weight: float = Field(10.0, gt=0)
     # ... and each past cruise's 0.5 ** (age in years / this).
     recency_half_life_y: float = Field(1.0, gt=0)
+    # Duration samples from the activity's own station count this much more (1: off).
+    station_weight: float = Field(1.0, ge=1)
+    # Transit legs between the same two stations, same direction, count this much more (1: off).
+    leg_weight: float = Field(1.0, ge=1)
     # Retired: history is weighted by age, not vessel. Accepted so old settings files load.
     vessel_weight: float | None = Field(None, exclude=True)
     n_runs: int = Field(2000, ge=10)

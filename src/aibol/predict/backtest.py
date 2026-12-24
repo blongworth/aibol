@@ -11,6 +11,7 @@ not-yet-started activity is compared with when it actually started.
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -20,7 +21,7 @@ from aibol.events.normalize import Event, Normalizer
 from aibol.events.track import Track
 from aibol.events.visits import CruiseLog, current_status, process_cruise, transit_legs
 from aibol.geo import distance_nm
-from aibol.model.factory import ModelInputs, build_models
+from aibol.model.factory import ModelInputs, Models, build_models
 from aibol.model.recency import cruise_starts
 from aibol.plan.load import apply_status
 from aibol.plan.models import Plan, PlanRow
@@ -104,7 +105,31 @@ def _sog(track: Track, at: datetime, window_min: float) -> float | None:
     return sog
 
 
-def backtest_cruise(
+@dataclass
+class Scored:
+    """One prediction of a not-yet-started activity, with every simulated run."""
+
+    at: datetime  # replay time
+    row: int
+    activity: str
+    station: str
+    basis: str  # start basis of the prediction
+    actual: datetime  # when it actually started
+    starts: list[float]  # each run's start, minutes after `at`
+
+    @property
+    def lead_h(self) -> float:
+        return (self.actual - self.at).total_seconds() / 3600
+
+    @property
+    def actual_min(self) -> float:
+        return (self.actual - self.at).total_seconds() / 60
+
+
+Builder = Callable[[Config, ModelInputs, datetime], Models]
+
+
+def replay(
     cruise: str,
     events: list[Event],
     track: Track,
@@ -114,7 +139,13 @@ def backtest_cruise(
     cfg: Config,
     every_h: float = 2.0,
     n_runs: int = 500,
-) -> list[Outcome]:
+    build: Builder = build_models,
+) -> Iterator[Scored]:
+    """Replay `cruise` every `every_h` hours, yielding each scored prediction.
+
+    Shared by `aibol backtest` and `aibol evaluate`; `build` makes the models
+    (the production factory unless a caller injects another).
+    """
     th = cfg.thresholds
     r = th.station_radius_nm
     full = process_cruise(events, names, stations, track, r)
@@ -133,10 +164,9 @@ def backtest_cruise(
     ]
 
     if not full.visits:
-        return []
+        return
     t = full.visits[0].arrival
     end = max(a.start for a in full.activities)
-    out: list[Outcome] = []
     while t < end:
         evs = [e for e in events if e.time <= t]
         tr = Track([f for f in track.fixes if f.time <= t])
@@ -148,7 +178,7 @@ def backtest_cruise(
             log, stations, last.lat if last else None, last.lon if last else None, r
         )
         # Ages from the replay time: the weights a live run would have had then.
-        m = build_models(
+        m = build(
             cfg,
             ModelInputs(
                 hist_acts,
@@ -176,19 +206,36 @@ def backtest_cruise(
             a = actual.get(ev.row.row)
             if a is None or a <= t:
                 continue
-            p50, p10, p90 = summarize(ev.starts, t)
-            inside = p10 <= a <= p90 if ev.start_basis == "history" else None
-            out.append(
-                Outcome(
-                    t,
-                    ev.row.row,
-                    ev.row.activity,
-                    (a - t).total_seconds() / 3600,
-                    (p50 - a).total_seconds() / 60,
-                    inside,
-                )
-            )
+            row = ev.row
+            yield Scored(t, row.row, row.activity, row.station, ev.start_basis, a, ev.starts)
         t += timedelta(hours=every_h)
+
+
+def backtest_cruise(
+    cruise: str,
+    events: list[Event],
+    track: Track,
+    history: dict[str, CruiseLog],
+    stations: StationTable,
+    names: Normalizer,
+    cfg: Config,
+    every_h: float = 2.0,
+    n_runs: int = 500,
+) -> list[Outcome]:
+    out: list[Outcome] = []
+    for s in replay(cruise, events, track, history, stations, names, cfg, every_h, n_runs):
+        p50, p10, p90 = summarize(s.starts, s.at)
+        inside = p10 <= s.actual <= p90 if s.basis == "history" else None
+        out.append(
+            Outcome(
+                s.at,
+                s.row,
+                s.activity,
+                s.lead_h,
+                (p50 - s.actual).total_seconds() / 60,
+                inside,
+            )
+        )
     return out
 
 

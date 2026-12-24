@@ -187,6 +187,11 @@ def model_lines(model: dict) -> list[str]:
         )
 
     out = [f"model: vessel {model.get('vessel') or 'unknown'}"]
+    if "station_weight" in model:
+        out.append(
+            f"  same station x{model['station_weight']:g} (durations), "
+            f"same leg x{model['leg_weight']:g} (transit)"
+        )
     t = model.get("transit")
     if t:
         out.append(f"  transit {t['median_kn']} kn ({detail(t)})")
@@ -267,6 +272,64 @@ def cmd_serve(cfg: Config, args: argparse.Namespace) -> int:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    return 0
+
+
+def cmd_evaluate(cfg: Config, args: argparse.Namespace) -> int:
+    import os
+
+    from aibol.predict.evaluate import (
+        BASE,
+        apply_overrides,
+        evaluate,
+        full_report,
+        load_data,
+        parse_variant,
+        write,
+    )
+
+    try:
+        variants = {BASE: cfg}
+        for spec in args.variant:
+            name, overrides = parse_variant(spec)
+            if name in variants:
+                raise ValueError(f"variant {name} given twice (base is always included)")
+            variants[name] = apply_overrides(cfg, overrides)
+        since = None
+        if args.holdout_since:
+            since = datetime.fromisoformat(args.holdout_since)
+            since = since if since.tzinfo else since.replace(tzinfo=UTC)
+    except ValueError as e:
+        print(f"error: {e}")
+        return 2
+    data = load_data(cfg)
+    cruises = [c.lower() for c in args.cruise] or sorted(data.events)
+    missing = [c for c in cruises if c not in data.events]
+    if missing:
+        print(f"not in the history cache: {', '.join(missing)}")
+        return 1
+    jobs = args.jobs or os.cpu_count() or 1
+    results = evaluate(variants, data, cruises, args.every_h, args.runs, jobs)
+    print(full_report(results, data.history, since))
+    if args.out:
+        for p in write(results, Path(args.out)):
+            print(f"wrote {p}")
+    return 0
+
+
+def cmd_model_diagnostics(cfg: Config, args: argparse.Namespace) -> int:
+    from aibol.history import load_history
+    from aibol.model.diagnostics import diagnose, format_rows
+    from aibol.sources.nes_api import HistoryCache
+
+    stations, names = _stations_and_names(cfg)
+    th = cfg.thresholds
+    history = load_history(HistoryCache(cfg.paths.history), names, stations, th.station_radius_nm)
+    rows = diagnose(
+        history, stations, th.station_radius_nm, th.max_speed_kn, cfg.model.max_duration_min
+    )
+    print(f"{len(history)} past cruises in the history cache\n")
+    print(format_rows(rows))
     return 0
 
 
@@ -373,6 +436,36 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--every-h", type=float, default=2.0, help="hours between replayed predictions")
     p.add_argument("--runs", type=int, default=500, help="simulated runs per prediction")
     p.set_defaults(func=cmd_backtest)
+
+    p = sub.add_parser(
+        "evaluate",
+        help="replay history cruises and score model variants (CRPS, PIT, coverage)",
+    )
+    p.add_argument("cruise", nargs="*", help="cruise id(s) to replay; default: every cached cruise")
+    p.add_argument(
+        "--variant",
+        action="append",
+        default=[],
+        metavar="NAME=SETTING=VALUE,...",
+        help="a variant to compare with the base settings, e.g. "
+        "station=model.station_weight=20,model.leg_weight=20 (repeatable)",
+    )
+    p.add_argument("--every-h", type=float, default=4.0, help="hours between replayed predictions")
+    p.add_argument("--runs", type=int, default=200, help="simulated runs per prediction")
+    p.add_argument(
+        "--holdout-since",
+        metavar="DATE",
+        help="report cruises starting before DATE (tuning) and from DATE (held out) apart",
+    )
+    p.add_argument("--jobs", type=int, default=0, help="parallel replays (default: all cores)")
+    p.add_argument("--out", help="write one parquet file of scored predictions per variant here")
+    p.set_defaults(func=cmd_evaluate)
+
+    p = sub.add_parser(
+        "model-diagnostics",
+        help="how transit speed and durations vary between cruises, stations and legs",
+    )
+    p.set_defaults(func=cmd_model_diagnostics)
 
     p = sub.add_parser("accuracy", help="compare saved predictions with what actually happened")
     p.set_defaults(func=cmd_accuracy)

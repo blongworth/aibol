@@ -284,7 +284,7 @@ def simulate(
                 events.append(ev)
                 steps.append((r, ev, est))
                 continue
-            est = durations.estimate(r.activity, r.duration_min)
+            est = durations.estimate(r.activity, r.duration_min, station=station)
             if r.blocking:
                 running = weakest(running, est.basis)
                 if est.basis == "no-estimate":
@@ -299,6 +299,16 @@ def simulate(
         events.append(depart)
         plan_steps.append((lat, lon, arrive, steps, depart))
         keep.append(i == 0 and (here_now or any(r.state == "in_progress" for r in rows)))
+
+    # Where each leg starts: the previous visit, or where its tow ended; for the
+    # first leg the station the ship is at (None in transit). The leg home starts
+    # at the last visit.
+    def end_station(visit) -> str:
+        last = visit[3][-1]
+        return last.end_station if last.tow and last.end_station else visit[0]
+
+    leg_from = [start.at_station] + [end_station(v) for v in visits[:-1]]
+    last_station = end_station(visits[-1]) if visits else start.at_station
 
     cruise_end = None
     if arr is not None:
@@ -316,7 +326,14 @@ def simulate(
             else:
                 gap = 2 * radius_nm if on_circle else radius_nm
                 d = max(0.0, distance_nm(lat, lon, slat, slon) - gap)
-                draw = run.transit.leg(rng, d, start.sog_kn, active=(first and not in_port))
+                draw = run.transit.leg(
+                    rng,
+                    d,
+                    start.sog_kn,
+                    active=(first and not in_port),
+                    from_station=leg_from[i],
+                    to_station=visits[i][0],
+                )
                 leg_min = draw.minutes
                 if record and draw.note and draw.note not in arrive.notes:
                     arrive.notes.append(draw.note)
@@ -369,7 +386,9 @@ def simulate(
             return 0.0, ""
         gap = 2 * radius_nm if on_circle else radius_nm
         d = max(0.0, distance_nm(lat, lon, arr.lat, arr.lon) - gap)
-        draw = run.transit.leg(rng, d, start.sog_kn, active=active)
+        draw = run.transit.leg(
+            rng, d, start.sog_kn, active=active, from_station=last_station, to_station=arr.station
+        )
         return draw.minutes, draw.note
 
     rng = random.Random(seed)
