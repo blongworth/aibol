@@ -6,6 +6,7 @@ _kn knots.
 
 from __future__ import annotations
 
+import logging
 import tomllib
 from pathlib import Path
 from typing import Literal
@@ -15,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from aibol.model.vessel import vessel_of
 
 DEFAULT_CONFIG_FILE = Path("aibol.toml")
+log = logging.getLogger(__name__)
 
 
 class _Section(BaseModel):
@@ -138,9 +140,13 @@ class Thresholds(_Section):
 
 
 class Model(_Section):
-    current_weight: float = Field(3.0, gt=0)
-    # Past cruises on this cruise's vessel count this much when all ships' history is used.
-    vessel_weight: float = Field(2.0, gt=0)
+    current_weight: float = Field(3.0, gt=0)  # current cruise's activity durations
+    # Current cruise's transit legs and tows count this much each ...
+    current_transit_weight: float = Field(10.0, gt=0)
+    # ... and each past cruise's 0.5 ** (age in years / this).
+    recency_half_life_y: float = Field(1.0, gt=0)
+    # Retired: history is weighted by age, not vessel. Accepted so old settings files load.
+    vessel_weight: float | None = Field(None, exclude=True)
     n_runs: int = Field(2000, ge=10)
     seed: int = 42
     max_duration_min: float = Field(600.0, gt=0)
@@ -151,6 +157,15 @@ class Model(_Section):
     manual_zero_h: float = Field(2.0, ge=0)
     history_cruise_types: list[str] = ["NES-LTER"]
     history_cruises: list[str] = []  # empty: every cruise of the types above
+
+    @model_validator(mode="after")
+    def _retired(self) -> Model:
+        if self.vessel_weight is not None:
+            log.warning(
+                "[model] vessel_weight is no longer used; "
+                "history is weighted by age (recency_half_life_y)"
+            )
+        return self
 
 
 class Display(_Section):

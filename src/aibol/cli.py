@@ -173,27 +173,28 @@ def _urls(cfg: Config, edits: str) -> None:
 
 
 def model_lines(model: dict) -> list[str]:
-    """Which history each distribution used, for `run --once`."""
+    """Each distribution's basis, samples and recency weighting, for `run --once`."""
     if not model:
         return []
 
-    def pool(d: dict) -> str:
-        if not d.get("history_pool"):
-            return f"{d.get('basis')}, n {d.get('n', d.get('legs'))}"
+    def detail(d: dict) -> str:
+        n = f"{d.get('basis')}, n {d.get('n', d.get('legs'))}"
+        if d.get("half_life_y") is None:
+            return n
         return (
-            f"{d.get('basis')}, {d['history_pool']}, n {d.get('n', d.get('legs'))}, "
-            f"{d.get('n_same_vessel', 0)} past same-vessel"
+            f"{n}, half-life {d['half_life_y']:g} y, eff. past {d.get('n_eff_past', 0):g}, "
+            f"current {d.get('current_share', 0):.0%}"
         )
 
     out = [f"model: vessel {model.get('vessel') or 'unknown'}"]
     t = model.get("transit")
     if t:
-        out.append(f"  transit {t['median_kn']} kn ({pool(t)})")
+        out.append(f"  transit {t['median_kn']} kn ({detail(t)})")
     if model.get("tow_speed"):
-        out.append(f"  tow speed ({pool(model['tow_speed'])})")
+        out.append(f"  tow speed ({detail(model['tow_speed'])})")
     for d in [model.get("approach"), model.get("overhead"), *model.get("activities", [])]:
         if d:
-            out.append(f"  {d['activity']} ({pool(d)})")
+            out.append(f"  {d['activity']} ({detail(d)})")
     return out
 
 
