@@ -129,6 +129,21 @@ class Estimate:
         }
 
 
+class _Run:
+    """Per-run sampler for DurationModel: every duration drawn independently."""
+
+    __slots__ = ()
+
+    def draw(self, est: Estimate, rng: random.Random) -> float:
+        return est.draw(rng)
+
+    def draw_remaining(self, est: Estimate, rng: random.Random, elapsed_min: float) -> float:
+        return est.draw_remaining(rng, elapsed_min)
+
+
+_RUN = _Run()
+
+
 class DurationModel:
     def __init__(
         self,
@@ -202,6 +217,10 @@ class DurationModel:
         if planned_min:
             return Estimate(activity, "plan-based", **common)
         return Estimate(activity, "no-estimate", **common)
+
+    def start_run(self, rng: random.Random) -> _Run:
+        """The sampler for one run. No per-run state: the same one every run, no draws."""
+        return _RUN
 
     def overhead(self) -> Estimate:
         """Time on station between and after activities; 0 minutes when unknown."""

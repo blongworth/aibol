@@ -73,6 +73,7 @@ class TowSpeedModel:
     _speeds: list[float] = field(default_factory=list, repr=False)
     _weights: list[float] = field(default_factory=list, repr=False)
     _cum: list[float] = field(default_factory=list, repr=False)
+    _run: _Run | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self):
         cw = self.cruise_weights or {}
@@ -86,6 +87,11 @@ class TowSpeedModel:
         total = sum(self._weights)
         self.current_share = (total - sum(past)) / total if total > 0 else 0.0
         self._cum = list(itertools.accumulate(self._weights))
+        self._run = _Run(self)
+
+    def start_run(self, rng: random.Random) -> _Run:
+        """The sampler for one run. No per-run state: the same one every run, no draws."""
+        return self._run
 
     @classmethod
     def build(
@@ -146,3 +152,12 @@ class TowSpeedModel:
                 for x in self.excluded
             ],
         }
+
+
+class _Run:
+    """Per-run sampler for TowSpeedModel: every tow drawn independently."""
+
+    __slots__ = ("draw",)
+
+    def __init__(self, model: TowSpeedModel):
+        self.draw = model.draw

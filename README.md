@@ -481,3 +481,11 @@ The weight shown is the average over the simulated runs. Change the 12 h and
 uv run pytest
 uv run ruff check . && uv run ruff format .
 ```
+
+### The model layer
+
+The simulator (`src/aibol/predict/simulate.py`) depends on interfaces, not on the model classes. The interfaces are `typing.Protocol`s in `src/aibol/model/base.py`: durations (with station approach and overhead), transit legs and tow speed.
+
+- **Per-run samplers.** Each simulated run starts with `start_run(rng)` on every model. All the run's draws, the leg home included, go through the samplers it returns, so a model can keep state for one run (a cruise-wide speed effect, say). The current models have none.
+- **One factory.** `build_models()` in `src/aibol/model/factory.py` is the one place models are built, for live predictions and `aibol backtest` alike. Wire a new model in there.
+- **Pinned output.** `tests/test_model_interfaces.py` pins `simulate()`'s output for two fixed plans, so a refactor that changes a single draw fails. If a change to predictions is intended, re-record with `AIBOL_REGOLDEN=1 uv run pytest tests/test_model_interfaces.py`.

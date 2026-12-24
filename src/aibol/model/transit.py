@@ -68,6 +68,23 @@ class TransitModel:
             weighted_quantile(self.speeds, self.weights, 0.25) if self.has_history else stopped_kn,
         )
 
+        self._run = _Run(self)
+
+    def start_run(self, rng: random.Random) -> _Run:
+        """The sampler for one run. No per-run state: the same one every run, no draws."""
+        return self._run
+
+    def summary(self) -> dict:
+        return {
+            "legs": len(self.speeds),
+            "legs_current_cruise": self.n_current,
+            "median_kn": round(self.median_kn, 2),
+            "basis": "history" if self.has_history else "plan-based",
+            "legs_with_tow_left_out": self.n_tow_legs,
+            "n_eff_past": round(self.n_eff_past, 1),
+            "current_share": round(self.current_share, 2),
+        }
+
     def _draw_speed(self, rng: random.Random) -> float:
         return rng.choices(self.speeds, self.weights)[0]
 
@@ -103,3 +120,12 @@ class TransitModel:
             return LegDraw(transit_minutes(distance_nm, speed), "history", note)
         speed = current_sog_kn if (active and moving) else self.default_kn
         return LegDraw(transit_minutes(distance_nm, speed), "plan-based", note)
+
+
+class _Run:
+    """Per-run sampler for TransitModel: every leg drawn independently."""
+
+    __slots__ = ("leg",)
+
+    def __init__(self, model: TransitModel):
+        self.leg = model.leg
