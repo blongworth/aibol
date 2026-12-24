@@ -6,6 +6,3 @@
   Add ty as a dev dependency, fix `src`, then add `ty check` to CI.
 - **ELOG at sea:** run `aibol elog-probe` on the next cruise's logbook, and confirm the
   login form fields (`uname`, `upwd`) on an ELOG that needs a login.
-- **`weight-recent-history` branch** (unmerged, 2026-12-19): replaces vessel weighting
-  with recency weighting. Decide whether to keep it, now that
-  `weight-same-vessel-history` is merged.

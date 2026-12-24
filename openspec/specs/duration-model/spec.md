@@ -111,49 +111,54 @@ Tows SHALL NOT be used as samples in the activity duration distributions, and th
 - **WHEN** a past Sting Ray tow lasted 13.4 hours
 - **THEN** it is not listed as an activity-duration outlier, and it is used in the tow speed distribution if it passes the tow checks
 
-### Requirement: Vessel of each cruise
-The system SHALL take a past cruise's vessel from the letters that start its cruise id, ignoring case (`ar104` is `ar`, `EN727` is `en`, `hrs2303` is `hrs`). The current cruise's vessel SHALL be the `vessel` setting, or, when that is empty, the letters that start the `cruise` setting.
+### Requirement: Recency weighting of transit and tow speed
+Each past cruise's transit legs and tows SHALL be weighted `0.5 ** (age / recency_half_life_y)`. Age is the time in years from that cruise's start (its first logged activity or station arrival) to the prediction time. `recency_half_life_y` is a setting, default 1, and must be greater than 0. Samples from every ship SHALL be pooled.
 
-#### Scenario: Vessel from the settings
-- **WHEN** the settings give `cruise = "ar106"` and `vessel = "ar"`
-- **THEN** the current vessel is `ar`, and past cruises ar88 and ar104 are on the same vessel while en727 is not
+#### Scenario: Older cruise counts less
+- **WHEN** a prediction is made on 2026-12-01, with one past cruise starting 2025-12-01 and another starting 2023-12-01, and the half-life is 1 year
+- **THEN** each leg of the 2025 cruise is weighted about 0.5 and each leg of the 2023 cruise about 0.125
 
-#### Scenario: Vessel from the cruise id
-- **WHEN** the settings give `cruise = "en760"` and no vessel
-- **THEN** the current vessel is `en`
+#### Scenario: All ships pooled
+- **WHEN** the current vessel is `ar`, and past cruises give 90 Armstrong and 270 Endeavor transit legs
+- **THEN** the transit speed distribution uses all 360 legs, each weighted by its cruise's age only
 
-#### Scenario: No vessel known
-- **WHEN** neither `vessel` nor `cruise` is set
-- **THEN** every distribution uses all ships with equal weight, as before this change
+#### Scenario: Minimum samples counts samples, not weight
+- **WHEN** past cruises give 6 usable tows, all from cruises over 4 years old, and `min_samples` is 5
+- **THEN** the tow speed distribution is history-based, even though its total past weight is under 1
 
-### Requirement: Durations not weighted by vessel
-Activity durations, station approach and station overhead SHALL use samples from all ships, unweighted by vessel.
+### Requirement: Current-cruise weight for transit and tow speed
+The current cruise's transit legs and tows SHALL be weighted `current_transit_weight` (setting, default 10, greater than 0). They SHALL NOT be reduced for age.
 
-#### Scenario: Ring Net from all ships
-- **WHEN** the current vessel is `ar`, and past cruises give 5 Armstrong and 7 Endeavor Ring Net samples
-- **THEN** the Ring Net distribution uses all 12 samples, each weighted 1
+#### Scenario: Current legs outweigh old ones
+- **WHEN** the current cruise has 4 transit legs and `current_transit_weight` is 10
+- **THEN** each of those legs is weighted 10
 
-### Requirement: Same-vessel history
-The transit speed distribution and the tow speed distribution SHALL use only past cruises on the current vessel, plus the current cruise, when those give at least `min_samples` usable samples.
+### Requirement: Durations not weighted by age or vessel
+Activity durations, station approach and station overhead SHALL use samples from all ships and all past cruises with weight 1, and current-cruise samples with weight `current_weight` (default 3).
 
-#### Scenario: Enough Armstrong transits
-- **WHEN** the current vessel is `ar` and past Armstrong cruises give 90 usable transit legs
-- **THEN** the transit speed distribution uses only those legs and the current cruise's legs, and no Endeavor legs
+#### Scenario: Ring Net unchanged by age
+- **WHEN** past cruises from 2018 and 2025 each give 6 Ring Net samples, and the current cruise gives 2
+- **THEN** the Ring Net distribution weights the 12 past samples 1 each and the 2 current samples 3 each
 
-#### Scenario: Current cruise counts toward the minimum
-- **WHEN** past Armstrong cruises give 3 usable tows, the current cruise gives 2, and `min_samples` is 5
-- **THEN** the tow speed distribution uses those 5 tows only
+### Requirement: Reporting recency weighting
+For the transit and tow speed distributions, the model summary SHALL report:
+- the half-life used
+- the effective number of past samples, `(Σw)² / Σw²` over past samples
+- the share of total weight from the current cruise
 
-### Requirement: Vessel weighting when all ships are needed
-When the current vessel's samples are fewer than `min_samples`, the distribution SHALL use samples from all ships. Each sample SHALL be weighted `vessel_weight` (setting, default 2) when from a past cruise on the current vessel, 1 when from another ship, and `current_weight` when from the current cruise.
-
-#### Scenario: Few same-vessel samples
-- **WHEN** past Armstrong cruises give 2 usable tows, Endeavor cruises give 7, there are no current tows, and `min_samples` is 5
-- **THEN** the tow speed distribution uses all 9 tows, with the 2 Armstrong tows weighted 2 and the Endeavor tows weighted 1
-
-### Requirement: Reporting the history used
-The model summary SHALL report, for the transit and tow speed distributions, whether it used the same vessel or all ships, and how many of its samples are from past cruises on the current vessel.
+The summary SHALL also show the current vessel, when known, as information only.
 
 #### Scenario: Summary in the schedule data file
-- **WHEN** transit speed uses Armstrong legs only and tow speed uses all ships
-- **THEN** the model summary shows transit as "same vessel" with its Armstrong count, and tow speed as "all ships" with its Armstrong count
+- **WHEN** transit speed uses 440 past legs and 8 current legs, with a 1-year half-life
+- **THEN** the model summary's transit entry shows half-life 1, the effective past sample count, the current cruise's share of weight, and the legs counts as before
+
+#### Scenario: Run once prints the weighting
+- **WHEN** `aibol run --once` runs
+- **THEN** the transit and tow speed model lines show the half-life, the effective past sample count and the current cruise's share
+
+### Requirement: Retired vessel weight setting
+A settings file that sets `[model] vessel_weight` SHALL still load. The value SHALL be ignored, and a warning SHALL say it is no longer used.
+
+#### Scenario: Old settings file
+- **WHEN** `aibol.toml` contains `vessel_weight = 2` under `[model]`
+- **THEN** the settings load, predictions do not depend on the value, and the log warns that `vessel_weight` is ignored
