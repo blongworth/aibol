@@ -73,7 +73,7 @@
 - [x] 11.2 Re-predict within `run.plan_check_s` of an events list change without polling the ship or event log; verify the plan-only check test
 - [x] 11.3 Keep the newest 200 backups; verify the pruning test
 - [x] 11.4 Group the `#edit` view by visit with drag handles (pointer events), keyboard moves, locked done/in-progress rows, merge notes, auto-save of moves/adds/deletes, conflict replay, and ETA refresh after save; verify the move logic in Node and a move saved through the API updating the schedule within seconds
-- [ ] 11.5 Verify drag and drop in a browser, with mouse and with touch
+- [x] 11.5 Verify drag and drop in a browser, with mouse and with touch
 
 ## 12. Drafts, publishing, one editor
 
@@ -83,5 +83,5 @@
 - [x] 12.4 Serve the page from `aibol run` with the draft API; make `aibol serve` a read-only mirror; verify the API tests and a two-editor walkthrough against a running demo
 - [x] 12.5 Rework the edit view: draft auto-save with predictions and how far each moved, Publish/Discard, done at once, read-only view with Take over, leave dialog; verify the logic in Node
 - [x] 12.6 Show when the list was last edited, and by whom, on the full schedule and the display footer, and who is editing on the full schedule
-- [ ] 12.7 Verify in two browsers: lock and takeover, leave dialog, publish and discard, done during a draft
+- [x] 12.7 Verify in two browsers: lock and takeover, leave dialog, publish and discard, done during a draft
 

@@ -1,10 +1,10 @@
-# Spec Delta
+# schedule-website Specification
 
 ## Purpose
 
 Shows the predicted schedule to people aboard on a simple web page served on the ship LAN, with no need for internet access.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Schedule data file
 The system SHALL write each schedule as a JSON file. The file SHALL contain the time it was made, the configured display count (station visits on the display view), the ship state, the current station and activity, the status and age of each data source, and each upcoming event with its station, activity, start and end point estimates, optional P10/P90 times, and the label for how the time was estimated.
@@ -90,6 +90,10 @@ The page and everything it needs SHALL be served from the local server, with no 
 ### Requirement: Edit view
 The page SHALL have an edit view (`#edit`), linked from the schedule view, where users can change the upcoming events list: add, delete and reorder rows, and set each row's station, event, status, planned duration, expected start, position and notes. The view SHALL show each row's current predicted start beside the expected start, take times in the display time zone, and suggest known station and event names.
 
+#### Scenario: Add a row
+- **WHEN** a user opens `#edit`, adds a row and types the start of a known station name
+- **THEN** known station names are suggested, the expected start is entered in the display time zone, and the row's predicted start is shown beside it
+
 ### Requirement: Drag and drop
 The edit view SHALL group rows into station visits and let users move a whole visit, or one event within or between visits, by dragging a handle with mouse, touch or pen, and by keyboard. Moving an event into another visit SHALL change its station to that visit's. Rows that are done or in progress SHALL NOT move, and nothing SHALL be placed before them. When a move merges or splits visits to the same station, the view SHALL say so. Each visit SHALL show its predicted arrival.
 
@@ -153,8 +157,24 @@ Only one edit view SHALL be able to change the draft at a time. Others opening t
 ### Requirement: Leaving with unpublished changes
 Leaving the edit view for another view with unpublished changes SHALL ask whether to publish, discard or keep editing. Closing the page SHALL ask with the browser's own prompt; the draft SHALL be kept either way.
 
+#### Scenario: Switching views with unpublished changes
+- **WHEN** a user with unpublished changes switches from `#edit` to the full schedule
+- **THEN** they are asked whether to publish, discard or keep editing
+
+#### Scenario: Closing the page
+- **WHEN** a user closes the edit view with unpublished changes and reopens it later
+- **THEN** the browser asked before closing, and the draft is still there
+
 ### Requirement: Last edited
 The full schedule and the large-print display SHALL show when the published events list was last changed and by whom (or "by hand" for a change made outside the edit view). The full schedule SHALL show who is editing and whether there are unpublished changes.
+
+#### Scenario: After publishing
+- **WHEN** Ann publishes the events list
+- **THEN** the full schedule and the large-print display say it was last edited by Ann, and when
+
+#### Scenario: Someone is editing
+- **WHEN** Bob has unpublished changes in the edit view
+- **THEN** the full schedule shows that Bob is editing and that there are unpublished changes
 
 ### Requirement: Limited server input
 The local web server SHALL accept input only from the edit view (the edit lock, the draft, publishing, discarding and marking done), as JSON, from the holder of the edit lock, and only when editing is enabled in the configuration (default enabled). It SHALL keep copies of the most recent replaced versions of the file (200). Every other write request SHALL be refused.
@@ -166,3 +186,108 @@ The local web server SHALL accept input only from the edit view (the edit lock, 
 #### Scenario: Editing disabled
 - **WHEN** editing is disabled in the configuration
 - **THEN** the edit view is read-only and the server refuses changes to the events list
+
+### Requirement: Tows in the schedule data file
+Each predicted tow in the schedule data file SHALL carry its start station, its end station (or end position), its planned end time and length when given, which end condition is predicted to come first, its predicted end position, its predicted deployment time and its predicted end of recovery.
+
+#### Scenario: Tow entry
+- **WHEN** the schedule includes a Sting Ray tow from L1.5 to L4.5
+- **THEN** its entry names L1.5 as the start, L4.5 as the end, and gives predicted deployment and recovery times
+
+#### Scenario: Tow predicted to stop on time
+- **WHEN** a tow from L8 toward L1 with end_time 20:00 is predicted to stop before reaching L1
+- **THEN** its entry says the end time comes first and gives the predicted end position along the line
+
+### Requirement: Tows on the schedule pages
+The full schedule and large-print views SHALL show a tow as its activity with start → end station, or "toward" the end station when it is predicted to stop on time, with predicted deployment and recovery times. A tow in progress SHALL be shown as under way with its predicted recovery time.
+
+#### Scenario: Upcoming tow
+- **WHEN** a Sting Ray tow from L11 to L6 is the next event
+- **THEN** the page shows "Sting Ray L11 → L6" with its deployment and recovery times
+
+#### Scenario: Tow stopping on time
+- **WHEN** a tow from L8 with end station L1 is predicted to stop at its end time before reaching L1
+- **THEN** the page shows "Sting Ray L8 toward L1" with its deployment and recovery times
+
+#### Scenario: Tow under way
+- **WHEN** a tow is in progress
+- **THEN** the page shows the tow as under way and its predicted recovery time
+
+### Requirement: Tow end fields in the edit view
+The edit view SHALL let users set a tow row's end station (suggesting known station names, with end coordinates for a point not on the station list) and end time (in the display time zone). These fields SHALL be offered only for rows whose event is a tow.
+
+#### Scenario: Setting a tow's end
+- **WHEN** a user edits a Stingray row and enters L4.5 as its end station
+- **THEN** the draft saves `L4.5` in the row's end_station column
+
+#### Scenario: Setting a tow's end time
+- **WHEN** a user enters 21:00 on 4 January as a Stingray row's end time
+- **THEN** the draft saves that time in the row's end_time column
+
+#### Scenario: Non-tow row
+- **WHEN** a user edits a CTD row
+- **THEN** no end station or end time field is offered for that row
+
+### Requirement: Cruise start and end in the schedule data file
+The schedule data file SHALL carry the cruise start (port, planned departure, actual departure when known, and whether the ship has left) and the cruise end (port, planned arrival, predicted arrival with its range and label, lateness and late share) when the list has those rows. Depart and Arrive SHALL also appear in the event list as cruise-start and cruise-end events.
+
+#### Scenario: Cruise block
+- **WHEN** the list has Depart and Arrive rows at WHOI and the ship has sailed
+- **THEN** the data file gives the planned and actual departure, and the planned and predicted arrival with its P10–P90 range and whether it is late
+
+#### Scenario: No cruise rows
+- **WHEN** the list has no Depart or Arrive row
+- **THEN** the data file's cruise start and end are empty and the event list has no cruise-start or cruise-end events
+
+### Requirement: Cruise start and end on the full schedule
+The full schedule view SHALL show the cruise start and the cruise end in its header block, with the planned and predicted end and a late flag when the prediction is later than planned. Depart and Arrive SHALL be the first and last rows of its table.
+
+#### Scenario: Header and table
+- **WHEN** the cruise end is predicted at 14:30 on 10 January against a planned 12:00
+- **THEN** the header shows "Cruise end" as about 14:30 with the planned 12:00, marked as 2.5 h late, and the last table row is "Arrive WHOI"
+
+### Requirement: Cruise start and end on the large-print display
+The large-print display SHALL show the predicted cruise end, and the planned end when one is given, in its footer, marked when it is later than planned. Before sailing, its status line SHALL show the planned departure in place of the ship's status.
+
+#### Scenario: At sea
+- **WHEN** the cruise end is predicted at 14:30 on Sunday 10 January against a planned 12:00
+- **THEN** the footer shows the cruise ending about Sun 10 Jan 14:30, planned 12:00, marked late
+
+#### Scenario: In port
+- **WHEN** the Depart row is pending with a planned departure of 08:00 on 3 January
+- **THEN** the status line says the ship departs WHOI at 08:00 on 3 January
+
+### Requirement: Planned times for cruise rows in the edit view
+The edit view SHALL label the time field of Depart and Arrive rows as the planned departure or planned arrival, and SHALL NOT offer duration or tow fields for them.
+
+#### Scenario: Editing the Arrive row
+- **WHEN** a user edits the Arrive row
+- **THEN** its time field is labelled as the planned arrival and saving writes it to the row's expected_start column
+
+### Requirement: Deadline in the schedule data file
+When a deadline prediction is made, the schedule data file SHALL give each upcoming event its share of deadline runs in which it is done. It SHALL also give a deadline summary with: the planned arrival, the leave-for-port time, the predicted arrival, the on-time share, the likely-dropped events, and whether the deadline can be met. Without a deadline prediction, these SHALL be empty.
+
+#### Scenario: Deadline data
+- **WHEN** the list has an Arrive row with a planned arrival
+- **THEN** every upcoming event has a done share and the cruise times include the deadline summary
+
+### Requirement: Deadline on the full schedule
+The full schedule view SHALL show each upcoming event's share of runs in which it is done. It SHALL mark likely-dropped events, and show in its header the leave-for-port time and the number of likely-dropped events.
+
+#### Scenario: Header and rows
+- **WHEN** 4 events are likely dropped and the leave-for-port time is 12:10 on 9 January
+- **THEN** the header says to leave for port by Sat 9 Jan 12:10 with 4 events likely dropped, and those 4 rows are marked
+
+### Requirement: Deadline on the large-print display
+The large-print display SHALL mark a shown station as likely dropped when all of its events are, and SHALL add the leave-for-port time to its footer.
+
+#### Scenario: Station that will not fit
+- **WHEN** MVCO is among the stations shown and all of its events are likely dropped
+- **THEN** MVCO is marked as likely dropped, with its share of runs
+
+### Requirement: Deadline in the edit view
+The edit view's draft predictions SHALL mark rows that are likely dropped under the draft, so the effect of an edit on what fits is visible before publishing.
+
+#### Scenario: Removing a station makes room
+- **WHEN** a user deletes L3 from the draft and MVCO then fits in most runs
+- **THEN** MVCO's row is no longer marked likely dropped in the draft predictions
