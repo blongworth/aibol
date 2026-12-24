@@ -15,7 +15,7 @@ Each predicted time gets a P10–P90 range only when every duration it depends o
 has enough history (default: at least 5 past examples) and the live data is
 fresh. Otherwise the time is labelled `plan-based`, `no estimate` or `stale data`.
 
-The specification is in `openspec/changes/add-cruise-schedule-predictor/`.
+The specification is in `openspec/specs/`, one folder per capability; finished changes are in `openspec/changes/archive/`.
 
 ## Install
 
