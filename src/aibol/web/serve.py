@@ -23,6 +23,9 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import socket
+import threading
+import time
 from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +37,11 @@ from aibol.web.editor import EditApi, EditError
 
 STATIC_FILES = ("index.html", "app.js", "edit.js", "edit-drag.js", "style.css")
 MAX_BODY = 1_000_000
+# Every connection has its own thread and carries one request, so a client that stalls
+# (or trickles bytes) must not keep it.
+IDLE_TIMEOUT_S = 20.0  # nothing received or sent for this long
+MAX_CONNECTION_S = 60.0  # the whole request, however slowly it arrives
+MAX_CONNECTIONS = 64  # more than this at once are closed unanswered
 
 GET_ROUTES = {"/api/events": "state", "/api/editing": "editing", "/api/draft": "draft_predictions"}
 WRITE_ROUTES = {
@@ -63,6 +71,7 @@ def client_addr(peer: str, forwarded_for: str | None) -> str:
 
 class ScheduleHandler(BaseHTTPRequestHandler):
     server_version = "aibol"
+    timeout = IDLE_TIMEOUT_S
 
     def __init__(self, *args, out_dir: Path, static_dir: Path, api: EditApi | None, **kwargs):
         self.out_dir = out_dir
@@ -144,7 +153,14 @@ class ScheduleHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.BAD_REQUEST, {"error": "missing or too large request body"})
             return
         try:
-            body = json.loads(self.rfile.read(length))
+            raw = self.rfile.read(length)
+        except OSError:  # stalled (TimeoutError) or gone
+            raw = b""
+        if len(raw) < length:
+            self.close_connection = True
+            return
+        try:
+            body = json.loads(raw)
             if not isinstance(body, dict):
                 raise ValueError("not an object")
         except ValueError:
@@ -174,6 +190,41 @@ class ScheduleHandler(BaseHTTPRequestHandler):
         pass  # quiet; the run loop does the logging
 
 
+class ScheduleServer(ThreadingHTTPServer):
+    """A thread per connection, limited in number and in how long each may last."""
+
+    max_connections = MAX_CONNECTIONS
+    max_connection_s = MAX_CONNECTION_S
+
+    def __init__(self, *args, **kwargs):
+        self._open: dict[socket.socket, float] = {}  # connection -> when to cut it off
+        self._mx = threading.Lock()
+        super().__init__(*args, **kwargs)
+
+    def verify_request(self, request, client_address) -> bool:
+        with self._mx:
+            if len(self._open) >= self.max_connections:
+                return False
+            self._open[request] = time.monotonic() + self.max_connection_s
+        return True
+
+    def shutdown_request(self, request) -> None:
+        with self._mx:
+            self._open.pop(request, None)
+        super().shutdown_request(request)
+
+    def service_actions(self) -> None:
+        """Called by serve_forever at least every half second."""
+        now = time.monotonic()
+        with self._mx:
+            for conn in [c for c, end in self._open.items() if now > end]:
+                del self._open[conn]
+                try:
+                    conn.shutdown(socket.SHUT_RDWR)  # its thread's read or write ends
+                except OSError:
+                    pass  # already gone
+
+
 def static_dir() -> Path:
     return Path(str(resources.files("aibol.web").joinpath("static")))
 
@@ -182,4 +233,4 @@ def make_server(
     host: str, port: int, out_dir: Path, api: EditApi | None = None
 ) -> ThreadingHTTPServer:
     handler = partial(ScheduleHandler, out_dir=Path(out_dir), static_dir=static_dir(), api=api)
-    return ThreadingHTTPServer((host, port), handler)
+    return ScheduleServer((host, port), handler)

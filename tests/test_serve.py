@@ -1,5 +1,8 @@
 import json
+import select
+import socket
 import threading
+import time
 
 import httpx
 import pytest
@@ -51,6 +54,72 @@ def test_page_has_no_external_requests():
     for name in STATIC_FILES:
         text = (static_dir() / name).read_text()
         assert "http://" not in text and "https://" not in text and "//cdn" not in text, name
+
+
+# --- stalled clients ---------------------------------------------------------
+
+STALLED = (
+    b"POST /api/lock HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 999\r\n\r\n{"
+)
+
+
+@pytest.fixture
+def limited(tmp_path, monkeypatch):
+    """Start a server with short limits; its edit API is never reached."""
+    from aibol.web import serve
+
+    started = []
+
+    def start(idle=30.0, total=30.0, connections=64):
+        monkeypatch.setattr(serve.ScheduleHandler, "timeout", idle)
+        monkeypatch.setattr(serve.ScheduleServer, "max_connection_s", total)
+        monkeypatch.setattr(serve.ScheduleServer, "max_connections", connections)
+        srv = make_server("127.0.0.1", 0, tmp_path, api=object())
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        started.append(srv)
+        return srv
+
+    yield start
+    for srv in started:
+        srv.shutdown()
+        srv.server_close()
+
+
+def _stall(srv, data=STALLED):
+    s = socket.create_connection(srv.server_address, timeout=10)
+    s.sendall(data)
+    return s
+
+
+@pytest.mark.parametrize("sent", [b"", b"GET / HT", STALLED])
+def test_stalled_connection_is_closed(limited, sent):
+    with _stall(limited(idle=0.2), sent) as s:
+        assert s.recv(100) == b""  # closed by the server, not our 10 s timeout
+
+
+def test_trickling_connection_is_closed(limited):
+    with _stall(limited(idle=5, total=0.5)) as s:
+        end = time.monotonic() + 8
+        with pytest.raises(OSError):
+            while time.monotonic() < end:
+                s.sendall(b" ")  # always inside the idle timeout
+                time.sleep(0.1)
+                if select.select([s], [], [], 0)[0] and not s.recv(1):
+                    raise ConnectionError("closed")
+
+
+def test_connections_are_capped_and_freed(limited):
+    srv = limited(connections=2)
+    url = f"http://127.0.0.1:{srv.server_port}/"
+    held = [_stall(srv) for _ in range(2)]
+    with pytest.raises(httpx.HTTPError):
+        httpx.get(url)
+    for s in held:
+        s.close()
+    end = time.monotonic() + 5
+    while srv._open and time.monotonic() < end:
+        time.sleep(0.02)
+    assert httpx.get(url).status_code == 200
 
 
 # --- edit view API: lock, draft, publish ------------------------------------
