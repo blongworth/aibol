@@ -6,26 +6,31 @@
 #   sudo REF=some-branch ./install.sh      # a specific branch or tag
 #
 # Layout:
-#   /opt/aibol              code + .venv (owned by aibol, read-only to the service)
+#   /opt/aibol              code + .venv (root-owned: root runs this script from here,
+#                           so the service user must not be able to change it)
+#   /opt/uv                 uv (root-owned, shared with taffrail)
 #   /var/lib/aibol          data root (aibol's home): data/history (shared cache) and
 #                           cruises/<cruise>/ (aibol.toml, events.csv, out/, ...), one per cruise
-#   /etc/default/aibol      AIBOL_CRUISE=<cruise>: the cruise the service runs (never overwritten)
+#   /etc/default/aibol      AIBOL_CRUISE=<cruise>: the cruise the service runs, and any ELOG password
+#                           (root:aibol 640; never overwritten)
 #   /usr/local/bin/aibol    runs aibol as the aibol user for the active cruise (or -C <cruise>)
 set -euo pipefail
 
 REPO_URL=${REPO_URL:-https://github.com/blongworth/aibol.git}
 REF=${REF:-main}
 APP_DIR=/opt/aibol
+UV_DIR=/opt/uv
 DATA_DIR=/var/lib/aibol
 ACTIVE=/etc/default/aibol
 SVC_USER=aibol
+umask 022  # the service user reads the root-owned code
 
 if [[ $EUID -ne 0 ]]; then
   echo "run as root (sudo $0)" >&2
   exit 1
 fi
 
-as_svc() { runuser -u "$SVC_USER" -- env HOME="$DATA_DIR" PATH="$DATA_DIR/.local/bin:$PATH" "$@"; }
+as_svc() { runuser -u "$SVC_USER" -- env HOME="$DATA_DIR" "$@"; }
 
 echo "== packages"
 apt-get update -qq
@@ -44,27 +49,43 @@ echo "== user and directories"
 if ! id "$SVC_USER" >/dev/null 2>&1; then
   useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin "$SVC_USER"
 fi
-install -d -o "$SVC_USER" -g "$SVC_USER" "$DATA_DIR" "$DATA_DIR/data" "$DATA_DIR/cruises"
-install -d -o "$SVC_USER" -g "$SVC_USER" "$APP_DIR"
+install -d -o "$SVC_USER" -g "$SVC_USER" "$DATA_DIR"
+# As the service user: root would follow a symlink planted in its directory.
+as_svc mkdir -p "$DATA_DIR/data" "$DATA_DIR/cruises"
 
 echo "== code ($REF)"
-if [[ -d $APP_DIR/.git ]]; then
-  as_svc git -C "$APP_DIR" fetch --quiet origin
-else
-  as_svc git clone --quiet "$REPO_URL" "$APP_DIR"
+old=
+if [[ -e $APP_DIR && $(stat -c %U "$APP_DIR") != root ]]; then
+  # Installed when the service user owned the code: it could have changed anything
+  # there (git hooks included), so don't reuse it. Put back if the update fails.
+  old=$APP_DIR.old-$(date +%Y%m%d%H%M%S)
+  mv "$APP_DIR" "$old"
+  trap 'rm -rf "$APP_DIR"; mv "$old" "$APP_DIR"; echo "failed: put the previous $APP_DIR back" >&2' ERR
 fi
-as_svc git -C "$APP_DIR" checkout --quiet "$REF"
+if [[ -d $APP_DIR/.git ]]; then
+  git -C "$APP_DIR" fetch --quiet origin
+else
+  git clone --quiet "$REPO_URL" "$APP_DIR"
+fi
+git -C "$APP_DIR" checkout --quiet "$REF"
 # Fast-forward branches; tags and commits are already where they should be.
-if as_svc git -C "$APP_DIR" symbolic-ref -q HEAD >/dev/null; then
-  as_svc git -C "$APP_DIR" merge --quiet --ff-only "origin/$REF"
+if git -C "$APP_DIR" symbolic-ref -q HEAD >/dev/null; then
+  git -C "$APP_DIR" merge --quiet --ff-only "origin/$REF"
 fi
 
 echo "== python env"
-if [[ ! -x $DATA_DIR/.local/bin/uv ]]; then
-  # uv into the service user's home only, not system-wide.
-  as_svc sh -c 'curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh'
+if [[ ! -x $UV_DIR/uv ]]; then
+  # Its own directory, not on PATH, and not the service user's home: root runs it.
+  curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL="$UV_DIR" sh
 fi
-as_svc sh -c "cd '$APP_DIR' && uv sync --frozen --no-dev --python /usr/bin/python3"
+# Dependencies from wheels only, so no third-party build script runs as root; then aibol itself.
+sync=("$UV_DIR/uv" sync --project "$APP_DIR" --frozen --no-dev --python /usr/bin/python3)
+"${sync[@]}" --no-build --no-install-project
+"${sync[@]}"
+trap - ERR
+if [[ -n $old ]]; then
+  echo "   the previous install is in $old; delete it once this one works"
+fi
 
 echo "== active cruise"
 if [[ ! -e $ACTIVE ]]; then
@@ -72,6 +93,9 @@ if [[ ! -e $ACTIVE ]]; then
     "#   systemctl restart aibol" "AIBOL_CRUISE=" >"$ACTIVE"
   echo "   created $ACTIVE"
 fi
+# It can hold the ELOG password: not for every user on the box.
+chown root:"$SVC_USER" "$ACTIVE"
+chmod 640 "$ACTIVE"
 if [[ -e /etc/aibol.toml ]]; then
   echo "   note: /etc/aibol.toml is no longer read; each cruise folder has its own aibol.toml" \
     "(README \"Cruise folders\")"
