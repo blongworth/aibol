@@ -242,8 +242,8 @@ rsync -av --exclude 'out/' --rsync-path='sudo rsync' --chown=aibol:aibol \
 - Keep the trailing slashes: `~/aibol-data/` copies the folder's contents.
   Without the slash, everything lands in `/var/lib/aibol/aibol-data/`, where the
   service does not look.
-- Never add `--delete`: `/var/lib/aibol` is also the `aibol` user's home (its
-  `uv` install lives there).
+- Never add `--delete`: it would remove the box's other cruises and their
+  predictions.
 - The history cache is copied too, so the box needs no internet for
   `build-history`. Add `--exclude 'data/'` to keep the box's own cache, or copy
   just one cruise with `~/aibol-data/cruises/ar110/` and
@@ -309,7 +309,8 @@ events were read. Adjust `[sources.elog]` until it reads the events you expect:
 - **A login is needed:** set `username`, and put the password in
   `/etc/default/aibol` as `AIBOL_ELOG_PASSWORD=...` (or name another variable with
   `password_env`, or a file with `password_file`). A password in `aibol.toml` is
-  refused.
+  refused. `deploy/install.sh` makes `/etc/default/aibol` readable only by root and
+  the service; check with `ls -l` (`-rw-r----- root aibol`) before adding one.
 
 Each poll asks for the last `window_days` (default 2) of entries, at most once per
 `poll_min_s` (default 60 s). Entries are tracked by ELOG message ID: an entry edited
@@ -394,10 +395,15 @@ sudo deploy/install.sh
 
 | path | contents |
 |---|---|
-| `/opt/aibol` | code and `.venv`, built once with the system Python (nothing is downloaded at start-up) |
+| `/opt/aibol` | code and `.venv`, owned by root, built once with the system Python and `/opt/uv/uv` (nothing is downloaded at start-up) |
 | `/var/lib/aibol` | the data root: `data/history` and `cruises/<cruise>/` ("Cruise folders") |
-| `/etc/default/aibol` | `AIBOL_CRUISE=<cruise>`: the cruise folder the service runs; created empty on the first install and never overwritten |
+| `/etc/default/aibol` | `AIBOL_CRUISE=<cruise>`: the cruise folder the service runs; created empty on the first install and never overwritten (`root:aibol`, mode 640) |
 | `/usr/local/bin/aibol` | runs a command as the service does, for the active cruise: `sudo aibol check-plan`; or for another one: `sudo aibol -C ar110 check-plan` |
+
+The service runs as `aibol`, which can write only `/var/lib/aibol`; don't `chown`
+`/opt/aibol` to it, because root runs the installer from there. A box installed when
+`aibol` owned `/opt/aibol` must be updated once from a fresh clone, as above, not with
+`/opt/aibol/deploy/install.sh`; the old copy is kept as `/opt/aibol.old-<time>`.
 
 The example settings' `ship_url` points at taffrail on the same box
 (`http://127.0.0.1:8090`). Then, before sailing (needs internet):
